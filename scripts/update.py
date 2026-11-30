@@ -989,7 +989,7 @@ def doc_with_fallback(dt, f, corp, listed, allow=True):
 ALT_VER = 1   # '원문 없음'으로 실패한 회사: 대체 문서(이전 투자설명서·증권신고서) 찾기 버그를 고친 뒤 한 번 바로 다시 읽기
 
 
-FIX_VER = 1   # 비교회사·상장일 유통물량을 못 읽은 문서만 한 번 더 읽기(1: 공모가 장 표 400개까지 + 유통물량 본문 문장)
+FIX_VER = 2   # 비교회사·상장일 유통물량을 못 읽은 문서만 한 번 더 읽기(1: 공모가 장 표 400개까지 + 유통물량 본문 문장, 2: 비교회사 보조 탐색)
 
 
 def needs_fix(det, spac=False, want_demand=False):
@@ -1000,7 +1000,8 @@ def needs_fix(det, spac=False, want_demand=False):
     if det.get("fixVer", 0) >= FIX_VER:
         return False
     v = det.get("valuation") or {}
-    return not v.get("peers") or det.get("floatAtListing") is None
+    ps = v.get("peers") or []
+    return not ps or len({p.get("v") for p in ps}) == 1 or det.get("floatAtListing") is None
 
 
 def dart_detail(dt, code, name, listed, det, ai_budget, heavy=True, spac=False, light=True, tech=False, want_demand=False):
@@ -1420,6 +1421,10 @@ def main():
         log("[DART] DART_API_KEY 가 없어 유통물량·사업요약·공시는 건너뜁니다.")
     ai_budget = MAX_AI_PER_RUN
     manual_tracks = load_manual_tracks()
+    try:                                            # 사람이 원문을 보고 넣은 비교회사(부문별·기간별 평균 등 자동으로 못 맞추는 문서)
+        peers_manual = {k: v for k, v in json.loads((DATA / "peers_manual.json").read_text("utf-8")).items() if not k.startswith("_")}
+    except Exception:
+        peers_manual = {}
     # 상장트랙 기준: KIND 특례상장·성장성특례 목록(거래소 공식). 목록을 받으면 '없는 회사 = 특례 아님'으로 확정
     special_cache = DATA / "kind_special.json"       # 마지막으로 성공한 목록(실패하면 이걸 씀)
     try:
@@ -1601,6 +1606,14 @@ def main():
         it["discOffer"] = round((1 - it["offer"] / fair) * 100, 1) if fair and it.get("offer") and not it.get("spac") else None
         it["peers"] = [{"n": valuation._name(x["name"]), "v": x["v"]} for x in (v.get("peers") or []) if valuation._is_name(x["name"])]
         it["peerChecked"] = bool(v.get("peerChecked"))
+        pm = peers_manual.get(it["code"])
+        if pm:
+            it["peers"] = [{"n": n, "v": x} for n, x in pm["peers"]]
+            it["peerChecked"] = bool(pm.get("checked"))
+            it["valMethod"] = pm.get("method") or it.get("valMethod")
+            it["valMult"] = pm.get("mult")
+            it["peerNote"] = pm.get("note")
+            it["peerSrc"] = "수작업(원문 확인)"
         it["trackManual"] = it["code"] in manual_tracks
         # 공모 데이터 시트용(증권신고서·주요정보)
         tl = det.get("lockup") or []
