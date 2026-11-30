@@ -1,5 +1,5 @@
 # 일회성 조회(임시 브랜치 전용) — main 에는 올리지 않음
-name: 비교회사 원문 조회2
+name: 비교회사 원문 조회3
 
 on:
   push:
@@ -21,14 +21,14 @@ jobs:
       - name: 조회
         env:
           DART_API_KEY: ${{ secrets.DART_API_KEY }}
-        run: python -u scripts/peer_probe2.py
+        run: python -u scripts/peer_probe3.py
         timeout-minutes: 80
       - name: 결과 저장(임시 브랜치)
         if: ${{ !cancelled() }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f data/debug/probe2
+          git add -f data/debug/probe3
           git diff --cached --quiet && exit 0
           git commit -m "비교회사·유통물량 원문 조회 결과"
           git push origin HEAD:tmp-peer-probe2
