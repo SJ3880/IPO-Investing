@@ -1,11 +1,11 @@
 [
  {
-  "code": "493260",
-  "name": "옵토닉스",
+  "code": "USA120",
+  "name": "티슈진",
   "sameObj": true,
   "vals": {
    "offerShares": null,
-   "totalShares": 9779037,
+   "totalShares": null,
    "uwFee": null
   }
  }
