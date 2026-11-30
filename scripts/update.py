@@ -1001,7 +1001,10 @@ def needs_fix(det, spac=False, want_demand=False):
         return False
     v = det.get("valuation") or {}
     ps = v.get("peers") or []
-    return not ps or len({p.get("v") for p in ps}) == 1 or det.get("floatAtListing") is None
+    peer_bad = not ps or len({p.get("v") for p in ps}) == 1
+    if det.get("fixVer", 0) >= 1:                  # 1차 재읽기를 이미 한 문서: 이번(2)엔 비교회사 문제만 다시 읽음
+        return peer_bad
+    return peer_bad or det.get("floatAtListing") is None
 
 
 def dart_detail(dt, code, name, listed, det, ai_budget, heavy=True, spac=False, light=True, tech=False, want_demand=False):
