@@ -1428,6 +1428,10 @@ def main():
         peers_manual = {k: v for k, v in json.loads((DATA / "peers_manual.json").read_text("utf-8")).items() if not k.startswith("_")}
     except Exception:
         peers_manual = {}
+    try:
+        peers_found = {k: v for k, v in json.loads((DATA / "peers_found.json").read_text("utf-8")).items() if not k.startswith("_")}
+    except Exception:
+        peers_found = {}
     # 상장트랙 기준: KIND 특례상장·성장성특례 목록(거래소 공식). 목록을 받으면 '없는 회사 = 특례 아님'으로 확정
     special_cache = DATA / "kind_special.json"       # 마지막으로 성공한 목록(실패하면 이걸 씀)
     try:
@@ -1531,12 +1535,27 @@ def main():
                 log(f"  - {it['name']} 기술평가 등급 실패: {e}")
         log(f"[기술평가 등급] 이번에 {n_tg}개 읽음 (시작 후 {mins():.0f}분)")
     no_doc = {}
-    for it in items:
+
+    def _peer_missing(it):                         # 비교회사가 빈 문서부터 다시 읽음(시간 제한 안에 먼저 처리)
+        try:
+            d_ = json.loads((DETAIL / f"{it['code']}.json").read_text("utf-8"))
+        except Exception:
+            return False
+        ps_ = (d_.get("valuation") or {}).get("peers") or []
+        return (it.get("listType") == "신규상장" and d_.get("fixVer", 0) < FIX_VER
+                and (not ps_ or len({x.get("v") for x in ps_}) == 1))
+
+    for it in sorted(items, key=lambda x: not _peer_missing(x)):   # 목록 순서는 그대로(처리 순서만 바꿈)
         p = DETAIL / f"{it['code']}.json"
         try:
             det = json.loads(p.read_text("utf-8")) if p.exists() else {}
         except Exception:
             det = {}
+        pf = peers_found.get(it["code"])           # 미리 원문에서 찾아 둔 비교회사: 상세가 비었을 때만 채움
+        ps0 = (det.get("valuation") or {}).get("peers") or []
+        if pf and (not ps0 or len({x.get("v") for x in ps0}) == 1):
+            det["valuation"] = {**(det.get("valuation") or {}), **pf}
+            det["fixVer"] = FIX_VER
         fetched = det.get("marketFetched")
         stale = not fetched or (today - date.fromisoformat(fetched)).days >= 7
         if (today - date.fromisoformat(it["listed"])).days <= HEAVY_DAYS or stale or not det.get("market"):
