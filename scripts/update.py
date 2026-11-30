@@ -374,6 +374,21 @@ def quality_pass(items, log=print):
     fx = lambda it, what, old, new: fixes.append({"name": it["name"], "listed": it["listed"], "what": what, "old": old, "new": new})
     for it in items:
         spac = bool(it.get("spac"))
+        b = it.get("band")
+        if b is not None and not (isinstance(b, list) and len(b) == 2 and all(isinstance(x, (int, float)) for x in b)
+                                  and 100 <= b[0] <= b[1] <= b[0] * 2):
+            # 밴드 숫자가 깨진 경우(예: 6,200~7,700 → [6200, 700], [6000, 0]): 주당 평가가액 × (1 − 할인율)로 다시 계산해
+            # 한쪽 끝이 원래 값과 맞으면 그 값으로, 아니면 비움(틀린 밴드로 '밴드 상단 초과' 같은 판정이 나오지 않게)
+            fv_, db_ = it.get("fairValue"), it.get("discBand")
+            nb = None
+            if fv_ and db_ and len(db_) == 2:
+                cand = sorted(int(round(fv_ * (1 - d_ / 100) / 50) * 50) for d_ in db_)
+                if (100 <= cand[0] <= cand[1] <= cand[0] * 2 and isinstance(b, list) and b
+                        and any(isinstance(x, (int, float)) and x and abs(x / c_ - 1) < 0.01 for x in b for c_ in cand)):
+                    nb = cand
+            fx(it, "희망밴드(숫자 깨짐)", b, nb)
+            it["band"] = b = nb
+            it["bandPos"] = band_pos(it.get("offer"), nb) if it.get("offer") else None
         b0 = it.get("band") if isinstance(it.get("band"), list) else None
         fee_base = it.pop("_feeBase", None)                             # 주요정보의 인수금액(인수대가와 같은 기준, 보통 희망가 하단)
         o, oa = it.get("offer"), it.get("offerAmount")
@@ -587,11 +602,19 @@ def read_38(o, since, date_key, max_pages=200):
     """38 표를 페이지 넘기며 읽어 DataFrame 목록으로"""
     frames = []
     for page in range(1, max_pages + 1):
+        r = None
         try:
             r = get_38(f"/html/fund/index.htm?o={o}&page={page}")
             tables = pd.read_html(io.StringIO(r.content.decode("euc-kr", errors="ignore")), match=date_key)
         except Exception as e:
             log(f"[38:{o}] {page}페이지 중단: {e}")
+            if page == 1 and r is not None:          # 첫 페이지부터 표가 없으면 받은 화면을 남겨 원인(사이트 개편·차단) 확인
+                try:
+                    (DATA / "debug").mkdir(exist_ok=True)
+                    (DATA / "debug" / f"38_fail_{o}.html").write_bytes(r.content[:300000])
+                    log(f"[38:{o}] 응답 {r.status_code} · {len(r.content)}바이트 · 최종 주소 {r.url}")
+                except Exception:
+                    pass
             break
         cand = []
         for t in tables:
@@ -650,6 +673,39 @@ def fetch_38(since):
             })
     log(f"[38] 공모가 {len(offers)}행, 수요예측 {len(demand)}행")
     return offers, demand
+
+
+def merge_38_cache(offers, demand):
+    """38에서 읽은 행을 data/cache38.json 에 쌓아 두고, 그날 38이 비거나 일부만 읽혀도(사이트 변경·접속 차단)
+    예전에 읽은 시초가·첫날 종가·경쟁률·확약·주관사·밴드가 사라지지 않게 보관본과 합친다(새로 읽은 값이 우선).
+    2026-11-30: 38 표를 하나도 못 읽어 수정주가 비율(adj)이 1로 돌아가 루닛·E8 등 58곳 수익률이 틀어진 일 방지"""
+    p = DATA / "cache38.json"
+    try:
+        cache = json.loads(p.read_text("utf-8")) if p.exists() else {}
+    except Exception:
+        cache = {}
+    out = {}
+    for kind, fresh in (("offers", offers), ("demand", demand)):
+        rows = {}
+        for r in cache.get(kind, []):
+            d = first_date(r.get("d"))
+            if d and r.get("name"):
+                rows[(norm(r["name"]), d.isoformat())] = dict(r, d=d)
+        n_old = len(rows)
+        for r in fresh:
+            k = (norm(r["name"]), r["d"].isoformat())
+            prev_r = rows.get(k) or {}
+            rows[k] = {kk: (vv if vv is not None else prev_r.get(kk)) for kk, vv in r.items()}
+        out[kind] = sorted(rows.values(), key=lambda r: r["d"], reverse=True)
+        if len(fresh) < 0.5 * n_old:
+            log(f"[38] {kind}: 이번에 {len(fresh)}행만 읽혀 보관본 {n_old}행과 합쳐 씀")
+    if offers or demand:
+        try:
+            ser = {k: [dict(r, d=r["d"].isoformat()) for r in v] for k, v in out.items()}
+            p.write_text(json.dumps(ser, ensure_ascii=False, separators=(",", ":")), "utf-8")
+        except Exception as e:
+            log(f"[38] 보관 실패: {e}")
+    return out["offers"], out["demand"]
 
 
 def band(text):
@@ -740,6 +796,29 @@ def fetch_38_schedule(today, offers38):
                 break
         x["출처"] = "38"
     log(f"[38 공모일정] {len(rows)}곳 (스팩 제외)")
+    # 38을 못 읽은 날(표 0개)에도 공모 진행 회사가 '승인'으로 밀려나지 않게 마지막으로 읽은 일정을 이어 씀
+    # (청약이 끝난 지 10일 넘은 회사는 뺌. 그날 KIND 공모진행 표에 있는 값이 있으면 그 값이 함께 쓰임)
+    cp = DATA / "cache38_sched.json"
+    if rows:
+        try:
+            cp.write_text(json.dumps(list(rows.values()), ensure_ascii=False, indent=1), "utf-8")
+        except Exception:
+            pass
+    elif cp.exists():
+        try:
+            for x in json.loads(cp.read_text("utf-8")):
+                ds = re.findall(r"\d{4}[.\-/]\d{1,2}[.\-/]\d{1,2}", str(x.get("청약일정") or ""))
+                end = first_date(ds[0]) if ds else None
+                m_ = re.search(r"(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})\s*~\s*(\d{1,2})[.\-/](\d{1,2})", str(x.get("청약일정") or ""))
+                if m_:
+                    end = date(int(m_[1]), int(m_[4]), int(m_[5]))
+                    if end < first_date(x["청약일정"]):
+                        end = date(int(m_[1]) + 1, int(m_[4]), int(m_[5]))
+                if end is None or end >= today - timedelta(days=10):
+                    rows[norm(x["회사명"])] = x
+            log(f"[38 공모일정] 오늘 못 읽어 마지막 보관본 {len(rows)}곳 사용")
+        except Exception as e:
+            log(f"[38 공모일정] 보관본 읽기 실패: {e}")
     try:
         (DATA / "debug").mkdir(exist_ok=True)
         (DATA / "debug" / "sched38.json").write_text(json.dumps(list(rows.values()), ensure_ascii=False, indent=1), "utf-8")
@@ -1244,6 +1323,7 @@ def main():
     except Exception as e:
         log(f"[38] 실패: {e}")
         offers38, demand38 = [], []
+    offers38, demand38 = merge_38_cache(offers38, demand38)
     manual = load_manual_offers()
     try:
         pub_df = kindlib.pubofr(SINCE.isoformat(), debug_dir=DATA / "debug")
@@ -1258,6 +1338,22 @@ def main():
             ld = first_date(r.get("상장예정일"))
             if o and ld:
                 pub_offers.append({"name": str(r["회사명"]), "d": ld, "offer": int(o)})
+    # 상장 당일엔 KIND 공모진행·38에서 이미 빠져 공모가를 못 찾는 경우가 있음(유캐스트) →
+    # 지난 실행의 공모 진행 목록(pipeline.json)·공모 보관(offer_memory.json)에 있던 확정 공모가를 마지막 대안으로 씀
+    memo_offers = []
+    for src_ in ("offer_memory.json", "pipeline.json"):
+        try:
+            js_ = json.loads((DATA / src_).read_text("utf-8"))
+            rows_ = js_.items() if src_ == "offer_memory.json" else ((x.get("name"), x) for x in js_.get("offering", []))
+            for nm_, x in rows_:
+                ld_ = first_date(x.get("listDate"))
+                o_ = x.get("offer")
+                b_ = x.get("band") or []
+                if nm_ and ld_ and isinstance(o_, (int, float)) and o_ > 0 and (
+                        len(b_) != 2 or not b_[0] or not b_[1] or 0.5 * b_[0] <= o_ <= 1.5 * b_[1]):
+                    memo_offers.append({"name": nm_, "d": ld_, "offer": int(o_)})
+        except Exception:
+            pass
 
     universe, items, missing = [], [], []
     n_fetch = {"full": 0, "recent": 0}
@@ -1322,7 +1418,8 @@ def main():
         else:
             m38 = mrow(listed, offers38, -7, 7)
             mp = mrow(listed, pub_offers, -10, 10)
-            offer = manual.get(code) or (mp or {}).get("offer") or (m38 or {}).get("offer") or (prev.get(code) or {}).get("offer")
+            offer = (manual.get(code) or (mp or {}).get("offer") or (m38 or {}).get("offer") or (prev.get(code) or {}).get("offer")
+                     or (mrow(listed, memo_offers, -3, 3) or {}).get("offer"))
             # 네이버 일봉은 무상증자·액면분할이 반영된 '수정주가'. 38의 실제 시초가와 비교해 비율(adj)을 구해
             # 공모가도 같은 기준으로 바꿔 수익률을 계산한다. (예: 무상증자 1:1 → adj 0.5)
             raw_open = (m38 or {}).get("open")
@@ -1774,8 +1871,8 @@ def main():
             mp_ = DATA / "offer_memory.json"
             mem = json.loads(mp_.read_text("utf-8")) if mp_.exists() else {}
             for x in pipe.get("offering", []):
-                if x.get("name") and (x.get("track") or x.get("techGrades")):
-                    mem[x["name"]] = {k: x.get(k) for k in ("track", "techGrades", "listDate", "rcpNo")}
+                if x.get("name") and (x.get("track") or x.get("techGrades") or x.get("offer")):
+                    mem[x["name"]] = {k: x.get(k) for k in ("track", "techGrades", "listDate", "rcpNo", "offer", "band")}
             cut = (today - timedelta(days=200)).isoformat()
             mem = {k: v for k, v in mem.items() if not v.get("listDate") or v["listDate"] >= cut}
             mp_.write_text(json.dumps(mem, ensure_ascii=False, indent=1), "utf-8")
