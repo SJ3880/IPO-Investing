@@ -1798,11 +1798,15 @@ def main():
                                      or (it.get("totalShares") and it.get("totalSharesSrc") != "상장주식수")):
             mix_dbg.append({"code": it["code"], "name": it["name"], "sameObj": no_doc[it["code"]] == id(it),
                             "vals": {k: it.get(k) for k in ("offerShares", "totalShares", "uwFee")}})
+            manual = it.get("peerSrc") == "수작업(원문 확인)"   # 사람이 원문 보고 넣은 비교회사는 지우지 않음
             for k in DOC_KEYS:
                 if k == "totalShares" and it.get("totalSharesSrc") == "상장주식수":
                     continue
+                if manual and k in ("peers", "valMethod", "valMult"):
+                    continue
                 it[k] = None
-            it["peerChecked"] = False
+            if not manual:
+                it["peerChecked"] = False
             it["hasLockup"] = False
     try:
         quality_pass(items, log)
