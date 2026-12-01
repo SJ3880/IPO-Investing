@@ -9,7 +9,7 @@ import re
 
 from bs4 import BeautifulSoup
 
-MULT = r"(PER|P/E|PSR|P/S|PBR|P/B|EV\s*/\s*EBITDA|EV\s*/\s*EBIT|EV\s*/\s*Sales|주가수익비율)"
+MULT = r"(PER|P/E|PSR|P/S|PBR|P/B|EV\s*/\s*EBITDA|EV\s*/\s*EBIT|EV\s*/\s*Sales|EV\s*/\s*Capacity|EV\s*/\s*Pipeline|주가수익비율)"
 MULT_RE = re.compile(MULT, re.I)
 NUM_RE = re.compile(r"-?\d{1,4}(?:,\d{3})*(?:\.\d+)?")
 NOT_NAME = re.compile(r"^(구분|회사명|기업명|유사회사|비교회사|유사기업|비교기업|종목명|평균|산술평균|단순평균|합계|"
@@ -27,7 +27,8 @@ def mult_name(s):
     if not m:
         return None
     t = re.sub(r"\s+", "", m.group(1)).upper()
-    return {"P/E": "PER", "주가수익비율": "PER", "P/S": "PSR", "P/B": "PBR"}.get(t, t)
+    return {"P/E": "PER", "주가수익비율": "PER", "P/S": "PSR", "P/B": "PBR", "EV/CAPACITY": "EV/Capacity",
+            "EV/PIPELINE": "EV/Pipeline", "EV/SALES": "EV/Sales"}.get(t, t)
 
 
 def _num(s):
@@ -276,6 +277,8 @@ def peers_by_applied(g, applied):
                         u.append(p)
                 if len(u) < 2:
                     continue
+                if len({p["v"] for p in u}) == 1:
+                    continue
                 u, ok = reconcile_peers(u, applied)
                 if ok and (not best or len(u) > len(best)):
                     best = u
@@ -293,6 +296,233 @@ def peers_from_text(plain, pool, applied):
         if len(hit) >= 2 and mean_ok(hit, applied):
             return hit
     return None
+
+
+# ---------------- 보조: 기본 방식으로 못 찾았을 때(예전 문서·조정계수·회사별 따로 그린 표) ----------------
+def _pnorm(n):
+    return re.sub(r"\s|\(주\)|㈜|주식회사|[.,]", "", n or "").lower()
+
+
+def _varied(vals):
+    """회사별 배수라면 값이 대부분 서로 다름. 같은 값이 여러 칸 반복되면 평균·적용 배수 행"""
+    vals = list(vals)
+    return len(vals) >= 2 and len(set(vals)) >= max(2, len(vals) - 1)
+
+
+def _mask_ox(g, ps):
+    """같은 표에 '적용 여부·포함 여부·선정 여부' 행(O/X)이 있으면 O인 회사만"""
+    mask = None
+    for row in g:
+        if re.search(r"(적용|선정|포함)\s*여부", " ".join(row[:2])):
+            mask = row
+    if mask is None:
+        return ps
+    want = {_pnorm(p["name"]) for p in ps}
+    for row in g:
+        if sum(1 for c in row if _pnorm(_name(c)) in want) >= len(ps) // 2 + 1:
+            keep = {_pnorm(_name(c)) for j, c in enumerate(row) if j < len(mask) and mask[j].strip() in ("O", "○", "◯")}
+            out = [p for p in ps if _pnorm(p["name"]) in keep]
+            return out if len(out) >= 1 else ps
+    return ps
+
+
+def _in_sel(name, seln):
+    n = _pnorm(name)
+    return bool(n) and any(n == x or (len(n) >= 5 and len(x) >= 5 and n[:6] == x[:6]) for x in seln)
+
+
+def _pool(grids):
+    """모든 표에서 (회사, 배수) 후보를 모음. 가로형 이름 행 = 배수 칸 위쪽 행 중 서로 다른 회사명이 가장 많은 행
+    (바로 위 행만 보면 'IFRS 연결'·'TWSE' 같은 칸을 이름으로 읽는다)"""
+    pool = []
+    for i, g in enumerate(grids):
+        if not g:
+            continue
+        for r, row in enumerate(g):
+            lab = " ".join(dict.fromkeys(row[:2]))
+            mn = mult_name(lab)
+            if not mn:
+                continue
+            J = [j for j, c in enumerate(row) if j >= 1 and _multiple(c) is not None]
+            if not J:
+                continue
+            best = None
+            for k in range(r):
+                ns = {_pnorm(g[k][j]) for j in J if j < len(g[k]) and _is_name(g[k][j])
+                      and not re.search(r"(FY|CY)?\s*\d{4}|분기|반기|\(\s*[A-Z]{3}\s*\)", g[k][j])}   # 기간·통화 칸 제외
+                if ns and (best is None or len(ns) > best[0]):
+                    best = (len(ns), k)
+            if not best:
+                continue
+            k = best[1]
+            for j in J:
+                if j < len(g[k]) and _is_name(g[k][j]):
+                    pool.append({"t": i, "key": (i, "h", r), "mult": mn, "name": _name(g[k][j]), "v": _multiple(row[j])})
+        for h in range(min(4, len(g))):
+            for j, head in enumerate(g[h]):
+                mn = mult_name(head)
+                if not mn:
+                    continue
+                for r in range(h + 1, len(g)):
+                    row = g[r]
+                    v = _multiple(row[j]) if j < len(row) else None
+                    nm = next((c for c in row[:j] if _is_name(c)), None)
+                    if v is not None and nm:
+                        pool.append({"t": i, "key": (i, "v", j), "mult": mn, "name": _name(nm), "v": v})
+    return pool
+
+
+def _selected_names(grids):
+    """'선정여부' 표에서 O(선정)로 표시된 회사 = 최종 비교회사 후보(마지막 표 기준)"""
+    sel = None
+    for g in grids:
+        if not g or len(g) < 3:
+            continue
+        hd = " ".join(g[0] + (g[1] if len(g) > 1 else []))
+        if not re.search(r"선정|최종|적합", hd):
+            continue
+        names = []
+        for row in g[1:]:
+            last = (row[-1] if row else "").strip()
+            nm = next((c for c in row[:2] if _is_name(c)), None)
+            if nm and last in ("O", "○", "◯", "적합", "선정", "포함"):
+                names.append(_name(nm))
+        if names:
+            sel = names
+    return sel
+
+
+def _applied_cands(grids):
+    """적용 배수 후보: ① 증권신고서 요약표(평가모형·주당 평가가액이 있는 표)의 '유사기업 PER' 칸
+    ② (요약표가 없는 예전 문서) 주당 평가가액·평가 시가총액을 계산하는 표의 배수 칸"""
+    sv, av = [], []
+    for g in grids:
+        flat = " ".join(" ".join(r) for r in g).replace(" ", "")
+        if "주당평가가" not in flat and "평가시가총액" not in flat and "적정시가총액" not in flat:
+            continue
+        summ = "평가모형" in flat or "평가방법" in flat
+        for row in g:
+            for k, c in enumerate(row):
+                if not (mult_name(c) or re.search(r"배수|Multiple|멀티플", c, re.I)):
+                    continue
+                for c2 in row[k + 1:]:
+                    v = _multiple(c2)
+                    if v and 0.05 < v < 500:
+                        if summ and re.search(r"유사|비교|적용|평균|Peer|거래배수", c, re.I):
+                            sv.append(v)
+                        av.append(v)
+                        break
+    return list(dict.fromkeys(sv)), list(dict.fromkeys(av))
+
+
+def peers_fallback(grids, applied=None):
+    """반환: (비교회사 목록, 적용 배수, 배수 이름) 또는 None.
+    평균이 '적용 배수'와 정확히 맞는 표(또는 선정 표의 회사 조합)만 채택. 사업부문별로 배수가 둘 이상이면(부문별 평가) 하지 않음"""
+    from itertools import product
+    sv, av = _applied_cands(grids)
+    if len({round(x, 2) for x in sv}) > 1:
+        return None
+    A = sv or av or ([applied] if applied else [])
+    if not A:
+        return None
+    pool = _pool(grids)
+    sel = _selected_names(grids)
+    seln = {_pnorm(n) for n in sel or []}
+    hits = []
+    groups = {}
+    for p in pool:
+        groups.setdefault(p["key"], []).append(p)
+    for k, ps in groups.items():
+        u = {}
+        for p in ps:
+            u.setdefault(_pnorm(p["name"]), p)
+        ps = _mask_ox(grids[k[0]], list(u.values()))
+        if not _varied(p["v"] for p in ps):
+            continue
+        for a in A:
+            rp, ok = reconcile_peers([{"name": p["name"], "v": p["v"]} for p in ps], a)
+            if not ok:
+                continue
+            gone = [p for p in ps if _pnorm(p["name"]) not in {_pnorm(x["name"]) for x in rp}]
+            if gone and (not seln or any(_in_sel(p["name"], seln) for p in gone)):
+                continue                       # 덜어낸 회사가 '최종 선정' 회사면(또는 선정 표가 없으면) 우연일 수 있어 안 씀
+            hits.append((rp, a, ps[0]["mult"]))
+            break
+    if sel and len(sel) == 1:                  # 비교회사가 한 곳뿐(인카금융서비스 ← 에이플러스에셋)
+        for p in pool:
+            if _in_sel(p["name"], seln) and any(abs(p["v"] - a) <= match_tol(a) for a in A):
+                return [{"name": p["name"], "v": p["v"]}], p["v"], p["mult"]
+    if sel and 2 <= len(sel) <= 12:
+        byn = {}
+        tcount = {}
+        for p in pool:
+            tcount.setdefault(p["key"], set()).add(_pnorm(p["name"]))
+        for p in pool:
+            if len(tcount[p["key"]]) > 1:      # 회사별로 따로 그린 표(한 표에 한 회사)만 조합(여러 행을 섞으면 우연히 맞음)
+                continue
+            for n in sel:
+                if _in_sel(p["name"], {_pnorm(n)}):
+                    byn.setdefault(_pnorm(n), {})[p["v"]] = p
+        order = [_pnorm(n) for n in sel]
+        if all(n in byn for n in order):
+            space = 1
+            for n in order:
+                space *= len(byn[n])
+            if space <= 20000:
+                for combo in product(*[sorted(byn[n]) for n in order]):
+                    if not _varied(combo):
+                        continue
+                    m = sum(combo) / len(combo)
+                    a = next((a for a in A if abs(m - a) <= match_tol(a)), None)
+                    if a:
+                        hits.append(([{"name": byn[n][v]["name"], "v": v} for n, v in zip(order, combo)], a,
+                                     byn[order[0]][combo[0]]["mult"]))
+                        break
+    if not hits:
+        return None
+
+    def rank(h):
+        ps, a, _ = h
+        ins = sum(1 for p in ps if _in_sel(p["name"], seln)) if seln else 0
+        return (ins == len(ps) if seln else True, A.index(a) == 0, ins, len(ps))
+    ps, a, mn = max(hits, key=rank)
+    if seln and not any(_in_sel(p["name"], seln) for p in ps):
+        return None                            # 선정 표가 있는데 하나도 안 겹치면 다른 표(후보·참고)
+    return ps, a, mn
+
+
+
+def peers_loose(grids):
+    """평균이 적용 배수와 정확히 맞는 조합이 없을 때(국내·해외 가중평균, 여러 기간 평균 등 예전 문서)
+    '최종 선정' 회사들의 개별 배수만 보여줌(검증 표시 없음). 같은 표의 '적용 여부' 행이 X인 회사는 뺌.
+    반환: (비교회사 목록, 배수 이름) 또는 None"""
+    sel = _selected_names(grids)
+    seln = {_pnorm(n) for n in sel or []}
+    groups = {}
+    for p in _pool(grids):
+        groups.setdefault(p["key"], []).append(p)
+    best = None
+    for (ti, shape, _), ps in groups.items():
+        u = {}
+        for p in ps:
+            u.setdefault(_pnorm(p["name"]), p)
+        ps = list(u.values())
+        if not _varied(p["v"] for p in ps):
+            continue
+        ps = _mask_ox(grids[ti], ps)
+        ps = [p for p in ps if p["v"] <= 100]     # 100배 넘는 값은 보통 '비경상적'으로 빠진 회사
+        if len(ps) < 2 or not _varied(p["v"] for p in ps):
+            continue
+        ins = sum(1 for p in ps if _in_sel(p["name"], seln)) if seln else 0
+        if seln and ins == 0:
+            continue
+        key = (ins, shape == "h", -ti, len(ps))   # 선정 회사와 많이 겹치고, 가로형(회사별 계산표)·앞쪽(주된 기간) 표 우선
+        if best is None or key > best[0]:
+            best = (key, ps)
+    if not best:
+        return None
+    ps = best[1]
+    return [{"name": p["name"], "v": p["v"]} for p in ps], ps[0]["mult"]
 
 
 # ---------------- 공모가 산정 근거가 있는 구간 ----------------
@@ -442,6 +672,8 @@ def valuation_info(xml_text):
     found = []
     for k, g in enumerate(grids):
         p = peers_from_grid(g)
+        if p and len({x["v"] for x in p["peers"]}) == 1:   # 모든 회사 값이 같음 = '적용 배수' 행을 읽은 것(회사별 배수가 아님)
+            p = None
         if p:
             before = sec[max(0, pos[k] - 3000): pos[k]] if pos[k] >= 0 else ""
             p["final"] = bool(re.search(r"최종", before[-1500:]))
@@ -488,13 +720,40 @@ def valuation_info(xml_text):
         elif peer:
             peer = None                     # 평균이 적용 배수와 안 맞는 표 = 1·2차 후보일 가능성 → 보여주지 않음
 
+    sv_, av_ = _applied_cands(grids)
+    cand_ = sv_ or av_
+    suspect = bool(applied and cand_ and not any(abs(applied - c) <= match_tol(c) for c in cand_))
+    dup = bool(peer and len({_pnorm(x["name"]) for x in peer["peers"]}) < len(peer["peers"]))   # '국내 비교회사' 같은 묶음 머리글을 이름으로 읽음
+    if dup or suspect or not (peer and (score(peer) >= 4 or not applied)):
+        fb = peers_fallback(grids, applied)
+        if fb and peer and score(peer) >= 4 and not dup:          # 기본 방식으로 이미 맞는 표가 있으면, 그 회사들이 '선정' 표와 안 맞을 때만 바꿈
+            seln = {_pnorm(n) for n in _selected_names(grids) or []}
+            if not seln or all(_in_sel(x["name"], seln) for x in peer["peers"]):
+                fb = None
+        if fb:
+            fps, fa, fmn = fb
+            peer = {"mult": fmn, "peers": fps, "avg": fa, "final": True, "mean": fa}
+            if not applied or abs(fa - applied) > match_tol(fa):     # 요약 문장에서 다른 숫자(시장 평균 PER, 첫 회사 배수 등)를 읽었던 것
+                s["applied"], s["appliedMult"] = fa, fmn
+            applied = fa
+    loose = False
+    if not peer:
+        lz = peers_loose(grids)
+        if lz:
+            peer = {"mult": lz[1], "peers": lz[0], "avg": None, "final": False,
+                    "mean": sum(x["v"] for x in lz[0]) / len(lz[0])}
+            loose = True
     out = {"method": s.get("appliedMult") or (peer["mult"] if peer else None),
            "appliedMult": applied if applied is not None else (round(peer["mean"], 2) if peer and score(peer) >= 4 else
                                                               (peer.get("avg") if peer else None)),
            "fairValue": s.get("fair"),
            "bandDoc": s.get("band") if s.get("band") and len(s["band"]) == 2 else None,
            "peers": [{"name": x["name"], "v": round(x["v"], 2)} for x in peer["peers"][:20]] if peer else [],
-           "peerChecked": bool(peer and score(peer) >= 4)}
+           "peerChecked": bool(peer and not loose and score(peer) >= 4)}
+    if peer and len(peer["peers"]) == 1:
+        out["peerSingle"] = True
+    if loose:
+        out["peerLoose"] = True             # 개별 배수만(평균 검증 안 됨) — sanitize 에서 지우지 않음
     disc = s.get("disc")
     fair, band = out["fairValue"], out["bandDoc"]
     if fair and band and fair < band[0] * 0.9:          # '주당 평가가액'을 엉뚱한 숫자(단위 칸 등)로 읽은 경우
@@ -536,14 +795,17 @@ def sanitize(v):
             if FOOTNOTE.search(re.sub(r"\(\s*주\s*\)\s*$", "", _clean(raw))):
                 marked.add(len(ps))
             ps.append({"name": n, "v": p["v"]})
-    if len(ps) < 2:
-        ps = []
     am = v.get("appliedMult")
+    single = len(ps) == 1 and am and abs(ps[0]["v"] - am) <= match_tol(am) and v.get("peerSingle")
+    if not single and (len(ps) < 2 or len({p["v"] for p in ps}) == 1):   # 값이 모두 같으면 적용 배수 행(회사별 배수 아님) → 보여주지 않음
+        ps = []
     if ps and am:
         named = list(ps)
         ps, ok = reconcile_peers(ps, am, marked=marked)
         # 평균이 적용 배수와 3% 넘게 다르면 최종 비교회사 표가 아님(1·2차 후보·다른 표) → 보여주지 않음
-        if not ok and abs(sum(p["v"] for p in ps) / len(ps) - am) / am > 0.03:
+        if v.get("peerLoose"):
+            ps, ok = named, False
+        elif not ok and abs(sum(p["v"] for p in ps) / len(ps) - am) / am > 0.03:
             # 단, 이름이 깨진 줄(O·X 등)을 뺀 탓에 평균이 달라진 경우엔 이름이 확실한 회사는 남긴다(검증 표시는 안 함)
             ps = named if junk else []
     else:
