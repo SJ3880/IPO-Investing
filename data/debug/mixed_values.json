@@ -1,7 +1,47 @@
 [
  {
+  "code": "SGP070",
+  "name": "피비파마",
+  "sameObj": true,
+  "vals": {
+   "offerShares": null,
+   "totalShares": null,
+   "uwFee": null
+  }
+ },
+ {
+  "code": "HKG390",
+  "name": "미투젠",
+  "sameObj": true,
+  "vals": {
+   "offerShares": null,
+   "totalShares": null,
+   "uwFee": null
+  }
+ },
+ {
+  "code": "JPN100",
+  "name": "SNK",
+  "sameObj": true,
+  "vals": {
+   "offerShares": null,
+   "totalShares": null,
+   "uwFee": null
+  }
+ },
+ {
   "code": "USA120",
   "name": "티슈진",
+  "sameObj": true,
+  "vals": {
+   "offerShares": null,
+   "totalShares": null,
+   "uwFee": null
+  }
+ },
+ {
+  "code": "CYM160",
+  "name": "골든센츄리",
   "sameObj": true,
   "vals": {
    "offerShares": null,
