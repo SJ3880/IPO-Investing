@@ -765,8 +765,11 @@ def valuation_info(xml_text):
         disc = sorted(round((1 - b / fair) * 100, 1) for b in band)
     out["discountRange"] = disc or None
     # 근거 문장(사람이 확인하라고)
-    m = re.search(r"[^\n]{0,80}(유사회사|비교회사|비교기업|유사기업)[^\n]{0,40}(선정|최종)[^\n]{0,120}", plain)
-    out["peerNote"] = _clean(m.group(0))[:220] if m else None
+    out["peerNote"] = None
+    for m in re.finditer(r"[^\n]{0,80}(유사회사|비교회사|비교기업|유사기업)[^\n]{0,40}(선정|최종)[^\n]{0,120}", plain):
+        if good_peer_note(_clean(m.group(0))):        # 상투적인 설명 문장은 건너뛰고 실제 선정 결과 문장을 씀
+            out["peerNote"] = _clean(m.group(0))[:220]
+            break
     if not any([out["appliedMult"], out["fairValue"], out["peers"], out["discountRange"]]):
         return {}
     return sanitize(out)
@@ -778,12 +781,29 @@ def debug_sample(xml_text, limit=15000):
     return {"found": bool(sec), "len": len(sec), "head": _plain(sec)[:limit] if sec else ""}
 
 
+NOTE_JUNK = re.compile(r"평가\s*방법이\s*간단|주관\S{0,6}\s*(?:판단\s*)?개입|시장의\s*오류|공모가\s*협의|희망공모가액\s*최종|IR\s*일정|"
+                       r"재무제표\s*검토|첨부서류|자산가치와\s*수익가치|외형요건|완전성을\s*보장")
+
+
+def good_peer_note(n):
+    """비교회사 근거 문장이 '총 N개사를 … 비교회사로 (최종) 선정' 같은 실제 선정 결과인지
+       (신고서마다 반복되는 상대가치 평가 설명·일정표 문장은 제외)"""
+    n = str(n or "")
+    if NOTE_JUNK.search(n):
+        return False
+    return bool(re.search(r"\d+\s*개\s*(?:사|회사|기업)[^.]{0,60}?선정|선정\s*하였|최종\s*선정", n))
+
+
 def sanitize(v):
     """이미 저장된 평가 정보의 비교회사 목록을 다시 점검(문서를 다시 읽지 않고)
     · 회사명이 아닌 칸(기간·금액·각주) 제거, 각주 표시 정리
     · 평균이 적용 배수와 정확히 맞는지 확인하고, 안 맞으면 빠진 회사를 덜어내 맞춰 본다"""
     if not v:
         return v
+    if v.get("peerNote") and not v.get("peerSrc") and not good_peer_note(v["peerNote"]):
+        v["peerNote"] = None        # 상투적인 설명 문장은 근거로 보여주지 않음
+    if v.get("method") in ("EV/SALES", "EV/CAPACITY", "EV/PIPELINE"):
+        v["method"] = {"EV/SALES": "EV/Sales", "EV/CAPACITY": "EV/Capacity", "EV/PIPELINE": "EV/Pipeline"}[v["method"]]   # 예전 표기 통일
     if v.get("method") == "PER" and v.get("appliedMult") is not None and v["appliedMult"] < 1:
         v["method"] = None          # PER 1배 미만은 있을 수 없음 → PBR·P/EV 등을 PER로 잘못 읽은 것(미래에셋생명 0.77배)
     ps, marked = [], set()

@@ -1052,7 +1052,7 @@ async function openDetail(code){
 
   let d = {};
   try { d = await (await fetch(`data/detail/${code}.json`, { cache: 'no-cache' })).json(); } catch (e) {}
-  const uw = (d.underwriters && d.underwriters.length ? d.underwriters.join(', ') : r.uw38) || '–';
+  const uw = (r.underwriters && r.underwriters.length ? r.underwriters.join(', ') : d.underwriters && d.underwriters.length ? d.underwriters.join(', ') : r.uw38) || '–';
   $('#offerH').textContent = r.spac ? '스팩합병 정보' : '공모 정보';
   if (r.spac) $('#dOffer').innerHTML =
     s('상장 방식', esc(r.listType || '스팩합병')) + s('합병 신주 상장일', r.listed) + s('예비심사 청구일', r.spacApplied || '–') +

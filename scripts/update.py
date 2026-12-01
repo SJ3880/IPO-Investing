@@ -498,6 +498,54 @@ def has_tech_eval(track):
     return bool(re.search(r"기술평가|소부장|사업모델", str(track or "")))
 
 
+UW_FULL = [(r"^케이비증권$", "KB증권"), (r"^케이비투자증권$|^KB투자증권$", "KB투자증권"),
+           (r"^엔에이치투자증권$", "NH투자증권"), (r"^아이비케이투자증권$", "IBK투자증권"), (r"^비엔케이투자증권$", "BNK투자증권"),
+           (r"^유진증권$", "유진투자증권"), (r"^아이엠증권$", "iM증권"), (r"^디비금융투자$", "DB금융투자"), (r"^에스케이증권$", "SK증권"),
+           (r"^현대차투자증권$", "현대차증권")]
+
+
+def norm_uw_name(u):
+    """주관사 이름 표기 통일: '(주)'·'주식회사'·'(농협)' 등 떼고 한글 표기(케이비·엔에이치)를 통상 이름으로.
+       당시 회사 이름(대우증권·하나금융투자·신한금융투자 등)은 그대로 둔다"""
+    c = re.sub(r"\(구\)|\(주\)|㈜|주식회사|\(농협\)|\(영업소\)", "", str(u or "")).strip()
+    c = re.sub(r"\s+", "", c) if not re.search(r"서울지점|[A-Za-z]{3,}\s", c) else re.sub(r"\s+", " ", c)
+    if not c or c == "-":
+        return None
+    for pat, v in UW_FULL:
+        if re.search(pat, c):
+            return v
+    return c
+
+
+def norm_uw_list(lst):
+    out = []
+    for u in lst or []:
+        n = norm_uw_name(u)
+        if n and n not in out:
+            out.append(n)
+    return out or None
+
+
+def clean_tech_ev(tg):
+    """기술평가 등급 근거 문장 다듬기: 표 구분자('| '), '&cr', 앞에 붙은 소제목('가. … 관련 기업 위험'),
+       앞쪽의 거래소 규정 설명('동 상장규정에 따라 … 하고 있으며,')을 떼고 회사 자신의 결과 문장만 남김"""
+    if not isinstance(tg, dict) or not tg.get("ev"):
+        return tg
+    ev = re.sub(r"\s*&cr;?\s*", " ", str(tg["ev"]))
+    ev = re.sub(r"\s+", " ", ev).strip(" |.")
+    for _ in range(3):
+        m = (re.match(r"^\[[^\]]{0,80}\]\s*", ev) or re.match(r"^\(?[가-하0-9]{1,2}[.)]\s*(?=(?:당\s?사|동사|㈜|주식회사))", ev)
+             or re.match(r"^\(?[가-하0-9]{1,2}[.)]\s*[^.|]{0,80}?(?:위험|관련|요건)\s*(?=(?:당\s?사|동사|㈜|주식회사))", ev))
+        if not m:
+            break
+        ev = ev[m.end():]
+    if re.match(r"^(?:동\s*)?(?:코스닥시장\s*)?상장\s*규정", ev):
+        m = re.search(r"(?:하고\s*있으며|있으며|있고|하며),\s*(?=\S+(?:는|은)\s)", ev)
+        if m and re.search(r"등급", ev[m.end():]):
+            ev = ev[m.end():]
+    return {**tg, "ev": ev}
+
+
 def spac_info(sp, dt, cache):
     """합병상장일·기준가(합병가액). 한 번 찾으면 data/spac_merge.json 에 저장"""
     c = cache.get(sp["code"]) or {}
@@ -1744,8 +1792,7 @@ def main():
             det["parseVer"] = 0
         it["totalShares"] = det.get("totalShares")
         it["techGrades"] = det.get("techGrades") or (recent_off.get(pipelib.norm(it["name"])) or {}).get("techGrades") or None
-        if isinstance(it["techGrades"], dict) and "&cr" in str(it["techGrades"].get("ev")):
-            it["techGrades"] = {**it["techGrades"], "ev": re.sub(r"\s*&cr;?\s*", " ", it["techGrades"]["ev"]).strip()}
+        it["techGrades"] = clean_tech_ev(it["techGrades"])
         if it.get("track") in ("일반", "이익미실현(테슬라)"):
             it["techGrades"] = None                        # 기술평가 특례가 아니면 신고서의 다른 '등급' 문장(창투사 평가 등)은 쓰지 않음
         it["offerShares"] = det.get("shares")
@@ -1777,7 +1824,7 @@ def main():
         if not it["uwFee"] and not it["uwFeeAmtDoc"] and it["uwFeeRateDoc"] and it.get("offerAmount"):
             it["uwFee"] = round(it["offerAmount"] * it["uwFeeRateDoc"] / 100)   # 금액이 표에 없으면 공모금액 × 수수료율
         it["uwMethod"] = det.get("uwMethod")
-        it["underwriters"] = det.get("underwriters") or split_uw(it.get("uw38")) or None   # 신고서에 없으면 38 주관사
+        it["underwriters"] = norm_uw_list(det.get("underwriters") or split_uw(it.get("uw38")))   # 신고서에 없으면 38 주관사(이름 표기 통일)
         it["putback"] = det.get("putback")
         if v.get("appliedMult") and fair and it.get("offer") and not it.get("spac"):
             it["impliedMult"] = round(v["appliedMult"] * it["offer"] / fair, 2)   # 확정공모가 기준 실제 배수
@@ -1866,6 +1913,16 @@ def main():
             add_products(pipe, inv_df)
         except Exception as e:
             log(f"[주요제품] 실패: {e}")
+        for sec_ in ("review", "approved", "offering"):
+            for r_ in pipe.get(sec_) or []:
+                if isinstance(r_, dict) and r_.get("underwriters"):
+                    r_["underwriters"] = norm_uw_list(r_["underwriters"])
+                if isinstance(r_, dict) and r_.get("techGrades"):
+                    r_["techGrades"] = clean_tech_ev(r_["techGrades"])
+                    ev_ = (r_["techGrades"] or {}).get("ev") if isinstance(r_["techGrades"], dict) else None
+                    te_ = str(r_.get("trackEvidence") or "")
+                    if ev_ and has_tech_eval(r_.get("track")) and not re.search(r"등급|평가|특례", te_):
+                        r_["trackEvidence"] = ev_           # 트랙 근거가 엉뚱한 문장(유예기간 요건 등)이면 등급 문장으로
         (DATA / "pipeline.json").write_text(json.dumps(pipe, ensure_ascii=False, separators=(",", ":")), "utf-8")
         try:                                        # 공모 진행 회사의 트랙·등급 보관(상장 직후 KIND 목록 반영 전까지 사용)
             mp_ = DATA / "offer_memory.json"
