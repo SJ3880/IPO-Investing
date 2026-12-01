@@ -37,20 +37,7 @@ def save(code, rec):
         json.dump(rec, fh, ensure_ascii=False)
 
 
-# 1) 문서는 있는데 비교회사를 못 찾은 곳
-for code, name, listed in [("464580", "닷밀", "2024-11-13"), ("140860", "파크시스템스", "2015-12-17")]:
-    rec = {"code": code, "name": name}
-    try:
-        d = json.load(open(ROOT / "data" / "detail" / f"{code}.json"))
-        corp = dt.corp_code(code) or dt.corp_by_name(name)
-        xml, g = doc_with_fallback(dt, {"rcept_no": d["rcpNo"]}, corp, date.fromisoformat(listed), allow=True)
-        rec["rcp"], rec["title"] = g.get("rcept_no") or d["rcpNo"], g.get("report_nm")
-        dump(rec, xml)
-    except Exception as e:
-        rec["err"] = str(e)[:300]
-    save(code, rec)
-    print(name, rec.get("err") or (rec.get("secFound"), len(rec.get("secTables") or []), (rec.get("val") or {}).get("peers")), flush=True)
-
+TARGET = {"SGP070": "프레스티지바이오파마", "HKG390": "고스트스튜디오", "JPN100": "에스앤케이", "CYM160": "케이만금세기차륜집단유한공사"}
 # 2) 외국 기업: 상장일 전 4개월 발행공시 중 외국(종목코드 9xxxxx 또는 코드 없음) 회사 신고서
 for code, name, listed in [("SGP070", "피비파마", "2021-02-05"), ("HKG390", "미투젠", "2020-08-18"),
                            ("JPN100", "SNK", "2019-05-07"), ("CYM160", "골든센츄리", "2016-10-19")]:
@@ -73,12 +60,12 @@ for code, name, listed in [("SGP070", "피비파마", "2021-02-05"), ("HKG390", 
             page += 1
         end = bgn - timedelta(days=1)
     eq = [r for r in rows if "지분증권" in r["report_nm"] or ("투자설명서" in r["report_nm"] and "채무" not in r["report_nm"])]
-    foreign = [r for r in eq if rev.get(r["corp_code"], "").startswith("9") or not rev.get(r["corp_code"])]
+    foreign = [r for r in eq if r["corp_name"] == TARGET[code]]
     rec = {"code": code, "name": name, "allNames": sorted({(r["corp_name"], rev.get(r["corp_code"], "")) for r in eq}),
            "cands": []}
     seen = set()
     for r in sorted(foreign, key=lambda r: r["rcept_no"], reverse=True):
-        if r["corp_code"] in seen or "스팩" in r["corp_name"] or "기업인수목적" in r["corp_name"]:
+        if False or "스팩" in r["corp_name"] or "기업인수목적" in r["corp_name"]:
             continue
         seen.add(r["corp_code"])
         c = {"corp": r["corp_code"], "corpName": r["corp_name"], "stock": rev.get(r["corp_code"]), "rcp": r["rcept_no"],
@@ -89,7 +76,7 @@ for code, name, listed in [("SGP070", "피비파마", "2021-02-05"), ("HKG390", 
         except Exception as e:
             c["err"] = str(e)[:300]
         rec["cands"].append(c)
-        if len(rec["cands"]) >= 6:
+        if len(rec["cands"]) >= 1:
             break
     save(code, rec)
     print(name, [(c["corpName"], c.get("stock"), (c.get("val") or {}).get("peers") and len(c["val"]["peers"]), c.get("err"))
