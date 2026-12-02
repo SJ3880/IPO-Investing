@@ -99,10 +99,18 @@ def num(s):
 def fetch_listings(since: date) -> pd.DataFrame:
     frames = []
     for mt, label in (("stockMkt", "코스피"), ("kosdaqMkt", "코스닥")):
-        r = requests.get("https://kind.krx.co.kr/corpgeneral/corpList.do",
-                         params={"method": "download", "searchType": "13", "marketType": mt},
-                         headers=UA, timeout=60)
-        r.raise_for_status()
+        for k in range(4):                                  # KIND가 가끔 403·연결 끊김을 돌려줌 → 잠깐 쉬고 다시(그대로 끝나면 그날 업데이트가 통째로 빠짐)
+            try:
+                r = requests.get("https://kind.krx.co.kr/corpgeneral/corpList.do",
+                                 params={"method": "download", "searchType": "13", "marketType": mt},
+                                 headers=UA, timeout=60)
+                r.raise_for_status()
+                break
+            except Exception as e:
+                if k == 3:
+                    raise
+                log(f"[KIND] 목록 다시 시도({k + 1}/3): {e}")
+                time.sleep(30 * (k + 1))
         df = pd.read_html(io.StringIO(r.content.decode("euc-kr", errors="ignore")), header=0)[0]
         df["market"] = label
         frames.append(df)
@@ -398,6 +406,7 @@ def quality_pass(items, log=print):
             it["bandPos"] = band_pos(it.get("offer"), nb) if it.get("offer") else None
         b0 = it.get("band") if isinstance(it.get("band"), list) else None
         fee_base = it.pop("_feeBase", None)                             # 주요정보의 인수금액(인수대가와 같은 기준, 보통 희망가 하단)
+        ud = it.pop("_uwDet", None) or []                               # 인수인별 (인수금액, 수수료)
         o, oa = it.get("offer"), it.get("offerAmount")
         os_, ts = it.get("offerShares"), it.get("totalShares")
         # 1) 공모주식수가 상장예정주식수보다 크거나 80% 넘으면 잘못 읽은 것
@@ -431,6 +440,20 @@ def quality_pass(items, log=print):
         rd = it.get("uwFeeRateDoc")
         if rd is not None and not (0.2 <= rd <= 10):
             fx(it, "수수료율(신고서)", rd, None); it["uwFeeRateDoc"] = rd = None
+        # 수수료율을 표의 다른 숫자(공동주관사 1건의 비율, 성과수수료 등)로 잘못 읽은 경우:
+        # 인수인별 표(인수금액·수수료)의 비율이 신고서 금액을 설명하는데 읽은 수수료율과는 동떨어지면 수수료율을 버리고 표 비율을 쓴다
+        # (파두 1.0% → 표 3.0%, 제테마 1.0% → 4.5%·3.5%, 코스메카코리아 0.4% → 2.0%). 정액(1천만원 단위) 금액은 최저 수수료일 수 있어 그대로 둠
+        amt_doc = it.get("uwFeeAmtDoc")
+        if rd and ud and amt_doc and amt_doc % 10_000_000:
+            ua, uf = sum(a for a, _ in ud), sum(f for _, f in ud)
+            r_det = uf / ua * 100
+            rr = [f / a * 100 for a, f in ud]
+            same = max(rr) - min(rr) <= 0.1 * r_det
+            if 0.5 <= r_det <= 10 and not (0.6 <= rd / r_det <= 1.67) and (
+                    abs(amt_doc / uf - 1) <= 0.02 or (same and abs(amt_doc / oa * 100 / r_det - 1) <= 0.1)):
+                fx(it, "수수료율(신고서, 인수인별 표와 다름)", rd, None)
+                it["uwFeeRateDoc"] = rd = None
+                it["uwFeeRate"] = round(r_det, 2)
         cands = []
         for src in ("uwFee", "uwFeeAmtDoc"):
             v = it.get(src)
@@ -1825,6 +1848,7 @@ def main():
         it["uwFee"] = det.get("uwFee")
         fee_base = det.get("amount") or it.get("offerAmount")       # 인수대가와 같은 기준(주요정보 금액)으로 나눈다
         it["_feeBase"] = det.get("amount")                          # quality_pass 에서 확정 공모금액 기준으로 환산할 때 씀(저장 안 됨)
+        it["_uwDet"] = [(r.get("amt"), r.get("fee")) for r in (det.get("uwDetail") or []) if r.get("amt") and r.get("fee")]   # 인수인별 인수금액·수수료(저장 안 됨)
         it["uwFeeRate"] = det.get("uwFeeRate") or (round(det["uwFee"] / fee_base * 100, 2)
                                                    if det.get("uwFee") and fee_base else None)
         it["uwFeeRateDoc"] = det.get("uwFeeRateDoc")
