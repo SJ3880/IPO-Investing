@@ -123,6 +123,8 @@ def fetch_listings(since: date) -> pd.DataFrame:
 NAME_FIX = {"0158S0": "엘리스그룹"}
 # 외국 기업: KIND 신규상장 목록의 회사코드(SGP070 등)와 실제 종목코드가 달라 시세를 못 받던 곳 → 시세는 실제 종목코드로 받는다
 ALT_NAME = {"SGP070": "프레스티지바이오파마", "JPN100": "에스앤케이"}   # 38·공모 목록에서 쓰는 이름
+# 38에 상장일 시초가가 없어 수정주가 비율을 못 구한 종목: 신문에 난 그때 주가·호가 단위로 확인한 비율(무상증자·액면분할)
+ADJ_FIX = {"255220": 0.25, "289080": 0.5, "241520": 0.67, "138250": 0.1}
 PRICE_CODE = {"SGP070": "950210", "USA120": "950160", "HKG390": "950190", "JPN100": "950180", "CYM160": "900280"}
 
 
@@ -1485,6 +1487,8 @@ def main():
             adj = bars[0][1] / raw_open if raw_open else 1.0
             if abs(adj - 1) < 0.03:
                 adj = 1.0
+            if not raw_open and code in ADJ_FIX:
+                adj = ADJ_FIX[code]
         offer_adj = offer * adj if offer else None
         dm = {} if sp else (mrow(listed, demand38, -60, 0) or {})
         sector = None if pd.isna(row["sector"]) else str(row["sector"])
@@ -1512,7 +1516,7 @@ def main():
             "open": (m38 or {}).get("open") or round(bars[0][1] / adj),
             "firstClose": first_close(bars, m38, adj),
             "openAdj": bars[0][1], "price": price, "asOf": bars[-1][0],
-            "adjSrc": "spac" if sp else ("38" if (m38 or {}).get("open") else "none"),
+            "adjSrc": "spac" if sp else ("38" if (m38 or {}).get("open") else ("수작업" if code in ADJ_FIX else "none")),
             "retVsOpen": pct(price, bars[0][1]), "retVsOffer": pct(price, offer_adj),
             "openVsOffer": (pct((m38 or {}).get("open") or bars[0][1], offer) if adj == 1      # 조정 3% 미만: 화면의 시초가 그대로
                             else pct(bars[0][1], offer_adj)),
