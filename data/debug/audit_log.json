@@ -1,5 +1,417 @@
 [
  {
+  "at": "2026-12-02 23:57",
+  "from": 871,
+  "range": [
+   "2023-02-16",
+   "2025-11-07"
+  ],
+  "checked": [],
+  "changed": [],
+  "errors": [
+   {
+    "name": "제이오",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "이노진",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "바이오인프라",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "나노팀",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "자람테크놀로지",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "금양그린파워",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "LB인베스트먼트",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "지아이이노베이션",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "마이크로투나노",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "토마토시스템",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "에스바이오메딕스",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "트루엔",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "모니터랩",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "기가비스",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "진영",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "나라셀라",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "마녀공장",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "큐라티스",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "알멕",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "오픈놀",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "이노시뮬레이션",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "필에너지",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "센서뷰",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "와이랩",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "뷰티스킨",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "버넥트",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "에이엘티",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "파로스아이바이오",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "시지트로닉스",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "엠아이큐브솔루션",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "파두",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "큐리옥스바이오시스템즈",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "코츠테크놀로지",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "빅텐츠",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "넥스틸",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "스마트레이더시스템",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "시큐레터",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "한싹",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "두산로보틱스",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "레뷰코퍼레이션",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "아이엠티",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "퓨릿",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "신성에스티",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "에스엘에스바이오",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "워트",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "퀄리타스반도체",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "유진테크놀로지",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "쏘닉스",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "큐로셀",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "비아이매트릭스",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "메가터치",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "컨텍",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "에스와이스틸텍",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "에이직랜드",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "캡스톤파트너스",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "에코프로머티",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "스톰테크",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "동인기연",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "에코아이",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "그린리소스",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "한선엔지니어링",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "에이에스텍",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "에이텀",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "와이바이오로직스",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "케이엔에스",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "LS머트리얼즈",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "블루엠텍",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "DS단석",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "우진엔텍",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "HB인베스트먼트",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "현대힘스",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "포스뱅크",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "이닉스",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "스튜디오삼익",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "케이웨더",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "코셈",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "에이피알",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "케이엔알시스템",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "오상헬스케어",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "삼현",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "엔젤로보틱스",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "아이엠비디엑스",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "제일엠앤에스",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "디앤디파마텍",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "민테크",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "코칩",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "HD현대마린솔루션",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "아이씨티케이",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "노브랜드",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "그리드위즈",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "라메디텍",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "한중엔시에스",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "에스오에스랩",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "하이젠알앤엠",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "에이치브이엠",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "이노스페이스",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "하스",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "시프트업",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "노타",
+    "err": "File is not a zip file"
+   },
+   {
+    "name": "이노테크",
+    "err": "File is not a zip file"
+   }
+  ]
+ },
+ {
   "at": "2026-12-01 17:44",
   "from": 870,
   "range": [
