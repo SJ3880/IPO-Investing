@@ -28,7 +28,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f data/debug/probe4
+          git add -f data/debug/probe5
           git diff --cached --quiet && exit 0
           git commit -m "비교회사·유통물량 원문 조회 결과"
           git push origin HEAD:tmp-peer-probe2

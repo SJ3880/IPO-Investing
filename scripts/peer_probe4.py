@@ -1,83 +1,59 @@
-"""일회성 조회(임시 브랜치 전용): 비교회사 못 찾은 문서(닷밀·파크시스템스) + 외국 기업 신고서 찾기"""
+"""일회성 조회(임시 브랜치 전용): 공모가·수요예측 경쟁률 빠진 종목의 발행실적보고서·발행조건확정 신고서 원문 조각"""
 import gzip, json, os, re, sys
 from datetime import date, timedelta
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dart as dartlib      # noqa
 import valuation            # noqa
-from update import doc_with_fallback   # noqa
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "data" / "debug" / "probe4"
+OUT = ROOT / "data" / "debug" / "probe5"
 OUT.mkdir(parents=True, exist_ok=True)
 dt = dartlib.Dart(os.environ["DART_API_KEY"], print)
 dt.corp_code("000000")
-rev = {cc: sc for sc, cc in dt._corp.items()}
 
+T = [("079550", None, "2015-10-02"), ("289080", None, "2018-07-06"), ("245620", None, "2018-06-26"),
+     ("255220", None, "2018-01-26"), ("241520", None, "2016-12-19"), ("211270", None, "2016-03-04"),
+     ("138250", None, "2015-03-27"), ("900290", None, "2016-10-25"),
+     ("SGP070", "프레스티지바이오파마", "2021-02-05"), ("JPN100", "에스앤케이", "2019-05-07"),
+     ("064400", None, "2025-02-05"), ("476080", None, "2024-08-22"), ("440290", None, "2024-01-25"),
+     ("309960", None, "2023-03-29"), ("326030", None, "2020-07-02"), ("234080", None, "2016-10-27"),
+     ("079440", None, "2017-05-11"), ("950170", None, "2018-04-06"), ("095570", None, "2015-08-21")]
+KW = re.compile(r"(확정\s*공모가|공모가격|1주당\s*(?:확정)?\s*(?:공모|발행)가|발행가액|수요예측|경쟁률|청약경쟁률)")
 
-def dump(rec, xml):
-    sec = valuation.pricing_section(xml)
-    rec["secFound"] = bool(sec)
-    if not sec:
-        ts = [m.start() for m in re.finditer(r"<TITLE[^>]*>[^<]*(인수인의\s*의견|공모가격|분석기관)[^<]*</TITLE>", xml)]
-        st = ts[0] if ts else 0
-        sec = xml[st: st + 1500000]
-    tabs = re.findall(r"<TABLE\b.*?</TABLE>", sec, re.S | re.I)
-    keep, size = [], 0
-    for t in tabs:
-        if size + len(t) > 900000:
-            break
-        keep.append(t); size += len(t)
-    rec["secTables"] = keep
-    rec["secPlain"] = valuation._plain(sec)[:150000]
-    rec["val"] = valuation.valuation_info(xml)
-
-
-def save(code, rec):
+for code, nm, listed in T:
+    L = date.fromisoformat(listed)
+    rec = {"code": code, "filings": [], "docs": []}
+    cc = dt.corp_by_name(nm) if nm else dt.corp_code(code)
+    rec["corp"] = cc
+    if not cc:
+        save = rec; print(code, "no corp"); continue
+    try:
+        fs = dt.filings(cc, L - timedelta(days=100), L + timedelta(days=20))
+    except Exception as e:
+        fs = []; rec["err"] = str(e)[:200]
+    rec["filings"] = [(f["rcept_no"], f["report_nm"]) for f in fs]
+    want = [f for f in fs if "증권발행실적보고서" in f["report_nm"]][:1]
+    want += [f for f in fs if "발행조건확정" in f["report_nm"]][:1]
+    if not any("발행조건확정" in f["report_nm"] for f in want):
+        want += [f for f in fs if "투자설명서" in f["report_nm"]][:1]
+    for f in want:
+        d = {"rcp": f["rcept_no"], "title": f["report_nm"]}
+        try:
+            plain = valuation._plain(dt.document_text(f["rcept_no"]))
+            snips = []
+            for m in KW.finditer(plain):
+                s = plain[max(0, m.start() - 150): m.end() + 250]
+                if snips and m.start() - snips[-1][0] < 200:
+                    continue
+                snips.append((m.start(), s))
+                if len(snips) >= 40:
+                    break
+            d["snips"] = [s for _, s in snips]
+            if "실적보고서" in f["report_nm"]:
+                d["head"] = plain[:6000]
+        except Exception as e:
+            d["err"] = str(e)[:200]
+        rec["docs"].append(d)
     with gzip.open(OUT / f"{code}.json.gz", "wt", encoding="utf-8") as fh:
         json.dump(rec, fh, ensure_ascii=False)
-
-
-TARGET = {"SGP070": "프레스티지바이오파마", "HKG390": "고스트스튜디오", "JPN100": "에스앤케이", "CYM160": "케이만금세기차륜집단유한공사"}
-# 2) 외국 기업: 상장일 전 4개월 발행공시 중 외국(종목코드 9xxxxx 또는 코드 없음) 회사 신고서
-for code, name, listed in [("SGP070", "피비파마", "2021-02-05"), ("HKG390", "미투젠", "2020-08-18"),
-                           ("JPN100", "SNK", "2019-05-07"), ("CYM160", "골든센츄리", "2016-10-19")]:
-    L = date.fromisoformat(listed)
-    rows, end = [], L
-    while end > L - timedelta(days=130):
-        bgn = end - timedelta(days=60)
-        page = 1
-        while True:
-            try:
-                j = dt._get("list.json", bgn_de=bgn.strftime("%Y%m%d"), end_de=end.strftime("%Y%m%d"),
-                            pblntf_ty="C", pblntf_detail_ty="C001", page_no=page, page_count=100).json()
-            except Exception as e:
-                print("list err", e); break
-            if j.get("status") != "000":
-                break
-            rows += j.get("list", [])
-            if page >= int(j.get("total_page", 1)):
-                break
-            page += 1
-        end = bgn - timedelta(days=1)
-    eq = [r for r in rows if "지분증권" in r["report_nm"] or ("투자설명서" in r["report_nm"] and "채무" not in r["report_nm"])]
-    foreign = [r for r in eq if r["corp_name"] == TARGET[code]]
-    rec = {"code": code, "name": name, "allNames": sorted({(r["corp_name"], rev.get(r["corp_code"], "")) for r in eq}),
-           "cands": []}
-    seen = set()
-    for r in sorted(foreign, key=lambda r: r["rcept_no"], reverse=True):
-        if False or "스팩" in r["corp_name"] or "기업인수목적" in r["corp_name"]:
-            continue
-        seen.add(r["corp_code"])
-        c = {"corp": r["corp_code"], "corpName": r["corp_name"], "stock": rev.get(r["corp_code"]), "rcp": r["rcept_no"],
-             "title": r["report_nm"]}
-        try:
-            xml, g = doc_with_fallback(dt, {"rcept_no": r["rcept_no"]}, r["corp_code"], L, allow=True)
-            dump(c, xml)
-        except Exception as e:
-            c["err"] = str(e)[:300]
-        rec["cands"].append(c)
-        if len(rec["cands"]) >= 1:
-            break
-    save(code, rec)
-    print(name, [(c["corpName"], c.get("stock"), (c.get("val") or {}).get("peers") and len(c["val"]["peers"]), c.get("err"))
-                 for c in rec["cands"]], flush=True)
+    print(code, len(fs), [d["title"] for d in rec["docs"]], flush=True)
