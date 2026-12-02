@@ -121,6 +121,9 @@ def fetch_listings(since: date) -> pd.DataFrame:
 
 
 NAME_FIX = {"0158S0": "엘리스그룹"}
+# 외국 기업: KIND 신규상장 목록의 회사코드(SGP070 등)와 실제 종목코드가 달라 시세를 못 받던 곳 → 시세는 실제 종목코드로 받는다
+ALT_NAME = {"SGP070": "프레스티지바이오파마", "JPN100": "에스앤케이"}   # 38·공모 목록에서 쓰는 이름
+PRICE_CODE = {"SGP070": "950210", "USA120": "950160", "HKG390": "950190", "JPN100": "950180", "CYM160": "900280"}
 
 
 def is_reit(name):
@@ -179,8 +182,10 @@ def ipo_filter(listings, listings_all=None):
             ld = pd.to_datetime(r.get("상장일"), errors="coerce")
             if pd.isna(ld) or ld.date() < SINCE:
                 continue
-            rows.append({"code": cc + "0" if len(cc) == 5 else cc, "name": nm, "sector": r.get("업종"), "product": None,
-                         "listed": ld.date(), "market": r["market"], "listType": lt or None, "delisted": True})
+            code_ = cc + "0" if len(cc) == 5 else cc
+            live = c5(PRICE_CODE[code_]) in alive_c if code_ in PRICE_CODE else False   # 외국 기업: 실제 종목코드로 아직 거래 중
+            rows.append({"code": code_, "name": nm, "sector": r.get("업종"), "product": None,
+                         "listed": ld.date(), "market": r["market"], "listType": lt or None, "delisted": not live})
         if rows:
             dl = pd.DataFrame(rows).drop_duplicates(subset=["code"])
             out = pd.concat([out, dl], ignore_index=True)
@@ -956,7 +961,7 @@ def load_or_fetch(code, listed):
                 and not (mark.exists() and mark.read_text().strip() == since)):
             old = []                                   # 상장일이 앞당겨진 경우(스팩합병 상장일 수정 등) → 전체 새로 받기
         if old:
-            recent = fetch_daily(code, count=15)
+            recent = fetch_daily(PRICE_CODE.get(code, code), count=15)
             if recent:
                 have = {b[0]: b for b in old}
                 settled = {b[0] for b in old[:-2]}            # 마지막 2일은 장중에 받았을 수 있어 비교에서 뺌
@@ -967,7 +972,7 @@ def load_or_fetch(code, listed):
                     merged.update({b[0]: b for b in recent})
                     return [merged[d] for d in sorted(merged) if d >= since], "recent"
     time.sleep(0.1)
-    bars = [b for b in fetch_daily(code) if b[0] >= since]
+    bars = [b for b in fetch_daily(PRICE_CODE.get(code, code)) if b[0] >= since]
     if bars and bars[0][0] > (listed + timedelta(days=10)).isoformat():
         (PRICES / f"{code}.start").write_text(since)   # 다음부터는 매번 전체를 다시 받지 않음
     return bars, "full"
@@ -1410,6 +1415,7 @@ def main():
         name = NAME_FIX.get(code, name)               # KIND 목록 이름이 실제 회사명과 다른 경우
         alt = row.get("altName") if "altName" in row else None
         alt = alt if isinstance(alt, str) and alt.strip() else None
+        alt = alt or ALT_NAME.get(code)
 
         def mrow(d0, rows, lo, hi, _n=name, _a=alt):
             """지금 이름으로 먼저, 못 찾으면 상장 당시 이름으로(이름이 바뀐 회사: 캐리소프트→캐리 등)"""
@@ -1704,7 +1710,7 @@ def main():
         fetched = det.get("marketFetched")
         stale = not fetched or (today - date.fromisoformat(fetched)).days >= 7
         if (today - date.fromisoformat(it["listed"])).days <= HEAVY_DAYS or stale or not det.get("market"):
-            fm = fetch_market(it["code"])
+            fm = fetch_market(PRICE_CODE.get(it["code"], it["code"]))
             if fm:
                 det["market"], det["marketAt"] = fm, None      # 새로 받았으면 주식수 다시 계산
                 det["marketFetched"] = today.isoformat()
