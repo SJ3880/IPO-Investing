@@ -1,5 +1,5 @@
 # 일회성 조회(임시 브랜치 전용) — main 에는 올리지 않음
-name: 인수수수료 원문 조회6
+name: 인수수수료 파서 검증7
 
 on:
   push:
@@ -21,14 +21,14 @@ jobs:
       - name: 조회
         env:
           DART_API_KEY: ${{ secrets.DART_API_KEY }}
-        run: python -u scripts/fee_probe6.py
+        run: python -u scripts/fee_probe7.py
         timeout-minutes: 50
       - name: 결과 저장(임시 브랜치)
         if: ${{ !cancelled() }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f data/debug/probe6
+          git add -f data/debug/probe7
           git diff --cached --quiet && exit 0
           git commit -m "인수수수료 원문 조회 결과"
           git push origin HEAD:tmp-fee-probe

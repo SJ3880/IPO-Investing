@@ -304,7 +304,17 @@ class Dart:
     # ---------------------------------------------------------- 종목코드 → DART 고유번호
     def corp_code(self, stock_code):
         if self._corp is None:
-            r = self._get("corpCode.xml")
+            # zip 대신 오류(호출 한도·일시 장애)가 오면 조금 쉬었다 다시 받기 — 이게 실패하면 모든 회사가 'File is not a zip file' 로 끝남
+            for attempt in range(4):
+                r = self._get("corpCode.xml")
+                if r.content.startswith(b"PK"):
+                    break
+                m = re.search(r"<message>(.*?)</message>|\"message\"\s*:\s*\"(.*?)\"", r.text or "")
+                msg = (m.group(1) or m.group(2)) if m else (r.text or "")[:80].strip()
+                if attempt == 3:
+                    raise RuntimeError("DART 고유번호 목록 못 받음: " + msg)
+                self.log(f"[DART] 고유번호 목록 오류({msg}) → {30 * (attempt + 1)}초 뒤 다시")
+                time.sleep(30 * (attempt + 1))
             z = zipfile.ZipFile(io.BytesIO(r.content))
             root = ET.fromstring(z.read(z.namelist()[0]))
             self._corp, self._by_name, best = {}, {}, {}
@@ -943,6 +953,51 @@ def uw_fee(xml_text, plain):
     return out
 
 
+def uw_fee_total(xml_text):
+    """'인수대가에 관한 사항' 표(인수인별 인수수수료 금액)의 합계 → (금액(원), 확정 공모가 기준인지, 표·주석의 수수료율)
+       문서 안 마지막 표(기재정정 투자설명서의 본문 = 정정 후·확정 공모가 기준)를 쓴다.
+       예전엔 첫 '인수수수료' 표만 읽어 ① 정정 전(희망가 하단) 금액 ② 발행제비용 표(회사 부담분, 구주매출 수수료 빠짐)
+       ③ 대표주관회사 한 줄만 읽는 일이 많았음(카카오게임즈 38억 → 원문 84.5억, 마키나락스 5.8억 → 8.1억)"""
+    found = None
+    num = lambda c: (int(m.group(1).replace(",", "")) if (m := re.fullmatch(r"(\d{1,3}(?:,\d{3}){2,})(?:원)?", c.replace(" ", ""))) else None)
+    firm = re.compile(r"증권|투자|금융|㈜|\(주\)|주식회사|은행|IB|Securities", re.I)
+    for m in re.finditer(r"<TABLE\b.*?</TABLE>", xml_text[:4000000], re.S | re.I):
+        chunk = m.group(0)
+        if "인수수수료" not in chunk or len(chunk) > 60000:
+            continue
+        if re.search(r"등록세|교육세|상장수수료|상장심사|발행분담금|사무주관|주권발행", chunk):
+            continue                                            # 발행제비용 표(회사 부담분)
+        before = strip_tags(xml_text[max(0, m.start() - 300): m.start()])
+        unit = 1000 if "천원" in before or "천원" in chunk[:600] else 1_000_000 if "백만원" in before else 1
+        grid = expand(table_rows(BeautifulSoup(chunk, "html.parser").find("table")))
+        amts, total, rows_txt = [], None, []
+        for r in grid:
+            cells = list(dict.fromkeys(r))
+            head = (cells[0] if cells else "").replace(" ", "")
+            head_nc = re.sub(r"\(?성과수수료(?:는|를)?제외\)?", "", head)
+            vals = [v for v in (num(c) for c in cells[1:]) if v]
+            if any(c.replace(" ", "") in ("합계", "계", "총계") for c in cells[:2]) and vals:
+                total = vals[0]
+            elif "인수수수료" in head_nc and "성과" not in head_nc and vals and any(firm.search(c) for c in cells[1:]):
+                amts.append(vals[0])
+                rows_txt.append(" ".join(cells))
+        val = total or (sum(amts) if amts else None)
+        if not val:
+            continue
+        after = strip_tags(xml_text[m.end(): m.end() + 1500])[:500]
+        note = " ".join(rows_txt) + " " + after
+        final = bool(re.search(r"확\s*정\s*공\s*모|공\s*모\s*확\s*정|확정\s*발행\s*가", note)) and not re.search(r"최저\s*가액|희망\s*공모\s*가액\s*(?:인|의|밴드)", note)
+        rate = None
+        for mm in re.finditer(r"(\d{1,2}(?:\.\d{1,3})?)\s*%", note):
+            ctx = note[max(0, mm.start() - 60): mm.start()]
+            if "성과" in ctx or "한도" in ctx or "의무" in ctx[-12:] or not 0.2 <= float(mm.group(1)) <= 10:
+                continue                                        # 성과수수료·상장주선인 의무인수 비율(3%) 제외
+            rate = float(mm.group(1))
+            break
+        found = (val * unit, final, rate)
+    return found
+
+
 def fee_info(plain):
     """증권신고서 '5. 인수 등에 관한 사항 - 나. 인수대가에 관한 사항 - (1) 인수수수료' 표
        예) 인수수수료(성과수수료 제외) | KB증권㈜ | 990,036 | 인수금액의 4.5% …  /  성과수수료 | … | 인수금액의 1.5% 이내
@@ -1217,6 +1272,16 @@ def analyze_document(xml_text):
     out["discountRate"] = discount_rate(plain)
     out["techGrades"] = tech_grades(plain)
     out.update(uw_fee(xml_text, plain))
+    try:                                         # 인수대가 표 합계(정정 후·확정 공모가 기준이면 그대로 씀)
+        t = uw_fee_total(xml_text)
+    except Exception:
+        t = None
+    out["uwFeeAmtFinal"] = None
+    if t:
+        out["uwFeeAmtDoc"] = t[0]
+        out["uwFeeAmtFinal"] = t[1]
+        if t[1] and t[2]:
+            out["uwFeeRateDoc"] = t[2]
     try:                                         # 공모가 산정 근거(PER·비교회사·할인율)
         out["valuation"] = valuation.valuation_info(xml_text) or None
         v = out["valuation"] or {}
