@@ -23,6 +23,8 @@ for code, name, listed in T:
         plain = dartlib.strip_tags(xml[:4000000])
         r["old"] = dartlib.uw_fee(xml, plain)
         r["new"] = dartlib.uw_fee_total(xml)
+        import re as _re
+        r["ctx"] = [_re.sub(r"\s+", " ", plain[m.start(): m.start() + 400]) for m in _re.finditer(r"인수대가에\s*관한\s*사항", plain)][-1:]
     except Exception as e:
         r["err"] = str(e)[:200]
     res.append(r)

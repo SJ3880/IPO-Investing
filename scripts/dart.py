@@ -985,12 +985,12 @@ def uw_fee_total(xml_text):
         if not val:
             continue
         after = strip_tags(xml_text[m.end(): m.end() + 1500])[:500]
-        note = " ".join(rows_txt) + " " + after
-        final = bool(re.search(r"확\s*정\s*공\s*모|공\s*모\s*확\s*정|확정\s*발행\s*가", note)) and not re.search(r"최저\s*가액|희망\s*공모\s*가액\s*(?:인|의|밴드)", note)
+        note = re.sub(r"\(?\s*성과\s*수수료\s*(?:는|를)?\s*제외\s*\)?", "", " ".join(rows_txt) + " " + after)
+        final = bool(re.search(r"확\s*정\s*(?:한|된)?\s*(?:1\s*주\s*당\s*)?(?:공\s*모|발\s*행)|공\s*모\s*확\s*정", note)) and not re.search(r"최저\s*가액|희망\s*공모\s*가액\s*(?:인|의|밴드)", note)
         rate = None
         for mm in re.finditer(r"(\d{1,2}(?:\.\d{1,3})?)\s*%", note):
             ctx = note[max(0, mm.start() - 60): mm.start()]
-            if "성과" in ctx or "한도" in ctx or "의무" in ctx[-12:] or not 0.2 <= float(mm.group(1)) <= 10:
+            if "성과" in ctx or "한도" in ctx or re.search(r"물량의\s*$|취득", ctx[-20:]) or not 0.2 <= float(mm.group(1)) <= 10:
                 continue                                        # 성과수수료·상장주선인 의무인수 비율(3%) 제외
             rate = float(mm.group(1))
             break
