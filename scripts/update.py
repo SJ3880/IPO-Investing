@@ -387,6 +387,20 @@ def quality_pass(items, log=print):
     """매 실행 끝에 숫자 점검: 말이 안 되는 값은 고치거나 비우고 data/debug/quality.json 에 기록"""
     fixes, flags = [], []
     fx = lambda it, what, old, new: fixes.append({"name": it["name"], "listed": it["listed"], "what": what, "old": old, "new": new})
+    def _tail(it):
+        """4) 그 밖에 이상해 보이는 값(밴드는 기록만, 범위 밖 값은 비움)"""
+        o, b = it.get("offer"), it.get("band")
+        if o and b and (o < b[0] * 0.6 or o > b[1] * 1.5):
+            flags.append({"name": it["name"], "listed": it["listed"], "what": "공모가가 밴드와 동떨어짐", "v": [o, b]})
+        fl = it.get("floatAtListing")
+        if fl is not None and not (3 <= fl <= 100):
+            fx(it, "유통가능물량", fl, None); it["floatAtListing"] = None
+        vm = it.get("valMult")
+        if vm and not (0.3 <= vm <= 300):
+            fx(it, "적용 배수", vm, None); it["valMult"] = None
+        d = it.get("discOffer")
+        if d is not None and not (-30 <= d <= 80):
+            fx(it, "공모할인율", d, None); it["discOffer"] = None
     for it in items:
         spac = bool(it.get("spac"))
         b = it.get("band")
@@ -407,6 +421,7 @@ def quality_pass(items, log=print):
         b0 = it.get("band") if isinstance(it.get("band"), list) else None
         fee_base = it.pop("_feeBase", None)                             # 주요정보의 인수금액(인수대가와 같은 기준, 보통 희망가 하단)
         ud = it.pop("_uwDet", None) or []                               # 인수인별 (인수금액, 수수료)
+        uw_final = it.pop("_uwFinal", None)                             # uwFeeAmtDoc 이 정정 후·확정 공모가 기준 인수대가 합계인지
         o, oa = it.get("offer"), it.get("offerAmount")
         os_, ts = it.get("offerShares"), it.get("totalShares")
         # 1) 공모주식수가 상장예정주식수보다 크거나 80% 넘으면 잘못 읽은 것
@@ -454,6 +469,15 @@ def quality_pass(items, log=print):
                 fx(it, "수수료율(신고서, 인수인별 표와 다름)", rd, None)
                 it["uwFeeRateDoc"] = rd = None
                 it["uwFeeRate"] = round(r_det, 2)
+        amt_doc = it.get("uwFeeAmtDoc")
+        if uw_final and amt_doc and oa and 0.2 <= amt_doc / oa * 100 <= 15:
+            # 투자설명서 '인수대가에 관한 사항' 표의 확정 공모가 기준 합계(모든 인수인·모집+매출) = 실제 인수수수료 → 그대로 씀
+            if amt_doc != (it.get("uwFee") or amt_doc):
+                fx(it, "인수수수료 금액(인수대가 표 확정 합계)", it.get("uwFee"), amt_doc)
+            it["uwFee"] = it["uwFeeAmtDoc"] = amt_doc
+            it["uwFeeRate"] = round(amt_doc / oa * 100, 2)
+            _tail(it)
+            continue
         cands = []
         for src in ("uwFee", "uwFeeAmtDoc"):
             v = it.get(src)
@@ -505,19 +529,7 @@ def quality_pass(items, log=print):
         it["uwFee"] = v
         if v:                                                          # 실효 수수료율 = 최종 금액 ÷ 확정 공모금액(희망가 기준 옛 비율이 남지 않게)
             it["uwFeeRate"] = round(v / oa * 100, 2)
-        # 4) 그 밖에 이상해 보이는 값(자동 수정은 안 하고 기록만)
-        b = it.get("band")
-        if o and b and (o < b[0] * 0.6 or o > b[1] * 1.5):
-            flags.append({"name": it["name"], "listed": it["listed"], "what": "공모가가 밴드와 동떨어짐", "v": [o, b]})
-        fl = it.get("floatAtListing")
-        if fl is not None and not (3 <= fl <= 100):
-            fx(it, "유통가능물량", fl, None); it["floatAtListing"] = None
-        vm = it.get("valMult")
-        if vm and not (0.3 <= vm <= 300):
-            fx(it, "적용 배수", vm, None); it["valMult"] = None
-        d = it.get("discOffer")
-        if d is not None and not (-30 <= d <= 80):
-            fx(it, "공모할인율", d, None); it["discOffer"] = None
+        _tail(it)
     (DATA / "debug").mkdir(exist_ok=True)
     (DATA / "debug" / "quality.json").write_text(json.dumps({"fixes": fixes, "flags": flags}, ensure_ascii=False, indent=1), "utf-8")
     log(f"[점검] 자동 수정 {len(fixes)}건 · 확인 필요 {len(flags)}건 (data/debug/quality.json)")
@@ -1218,7 +1230,7 @@ def dart_detail(dt, code, name, listed, det, ai_budget, heavy=True, spac=False, 
                 det["demandDoc"] = info.get("demandDoc")
                 det.pop("listingType", None)
                 det["_bizText"] = info["bizText"]
-                for k in ("uwFeeRateDoc", "uwFeeAmtDoc", "perfFeeRate"):
+                for k in ("uwFeeRateDoc", "uwFeeAmtDoc", "uwFeeAmtFinal", "perfFeeRate"):
                     det[k] = info.get(k)
                 if not spac:
                     det.update(dt.estk(corp, listed))
@@ -1855,6 +1867,7 @@ def main():
         it["uwPerfFee"] = det.get("uwPerfFeeDoc")
         it["perfFeeRate"] = det.get("perfFeeRate")
         it["uwFeeAmtDoc"] = det.get("uwFeeAmtDoc")
+        it["_uwFinal"] = det.get("uwFeeAmtFinal")                   # 인수대가 표 합계가 확정 공모가 기준인지(저장 안 됨)
         if not it["uwFee"] and not it["uwFeeAmtDoc"] and it["uwFeeRateDoc"] and it.get("offerAmount"):
             it["uwFee"] = round(it["offerAmount"] * it["uwFeeRateDoc"] / 100)   # 금액이 표에 없으면 공모금액 × 수수료율
         it["uwMethod"] = det.get("uwMethod")
