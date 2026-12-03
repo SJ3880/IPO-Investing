@@ -959,7 +959,13 @@ def uw_fee_total(xml_text):
        예전엔 첫 '인수수수료' 표만 읽어 ① 정정 전(희망가 하단) 금액 ② 발행제비용 표(회사 부담분, 구주매출 수수료 빠짐)
        ③ 대표주관회사 한 줄만 읽는 일이 많았음(카카오게임즈 38억 → 원문 84.5억, 마키나락스 5.8억 → 8.1억)"""
     found = None
-    num = lambda c: (int(m.group(1).replace(",", "")) if (m := re.fullmatch(r"(\d{1,3}(?:,\d{3}){2,})(?:원)?", c.replace(" ", ""))) else None)
+    def num(c):
+        c = c.replace(" ", "")
+        if m := re.fullmatch(r"(\d{1,3}(?:,\d{3}){2,})(?:원)?", c):
+            return int(m.group(1).replace(",", ""))
+        if m := re.fullmatch(r"(\d{1,4}(?:\.\d{1,2})?)억(?:\d{1,4}(?:,\d{3})?만)?원", c):      # '4억원'(아모그린텍 정액)
+            return int(float(m.group(1)) * 100_000_000)
+        return None
     firm = re.compile(r"증권|투자|금융|㈜|\(주\)|주식회사|은행|IB|Securities", re.I)
     for m in re.finditer(r"<TABLE\b.*?</TABLE>", xml_text[:4000000], re.S | re.I):
         chunk = m.group(0)
@@ -973,6 +979,10 @@ def uw_fee_total(xml_text):
         amts, total, rows_txt = [], None, []
         for r in grid:
             cells = list(dict.fromkeys(r))
+            if any(re.search(r"취득\s*수량|증권의\s*종류", c) for c in cells):
+                break                                           # 상장주선인 의무인수 표가 이어 붙은 경우(취득금액을 수수료로 읽지 않게)
+            if any(re.fullmatch(r"[\d,]+\s*주", c.strip()) for c in cells):
+                continue
             head = (cells[0] if cells else "").replace(" ", "")
             head_nc = re.sub(r"\(?성과수수료(?:는|를)?제외\)?", "", head)
             vals = [v for v in (num(c) for c in cells[1:]) if v]
@@ -987,6 +997,13 @@ def uw_fee_total(xml_text):
         after = strip_tags(xml_text[m.end(): m.end() + 1500])[:500]
         note = re.sub(r"\(?\s*성과\s*수수료\s*(?:는|를)?\s*제외\s*\)?", "", " ".join(rows_txt) + " " + after)
         final = bool(re.search(r"확\s*정\s*(?:한|된)?\s*(?:1\s*주\s*당\s*)?(?:공\s*모|발\s*행)|공\s*모\s*확\s*정", note)) and not re.search(r"최저\s*가액|희망\s*공모\s*가액\s*(?:인|의|밴드)", note)
+        # '인수대가는 총 조달금액의 4.0%와 … 성과수수료 2%에 해당하는 금액'처럼 성과수수료가 합쳐진 금액 → 기본 수수료만(나우로보틱스)
+        mp = re.search(r"(\d{1,2}(?:\.\d{1,3})?)\s*%\s*(?:와|과|및|에)\s*[^%]{0,80}?성과\s*수수료\s*(\d{1,2}(?:\.\d{1,3})?)\s*%\s*에\s*해당", note)
+        if mp and 0 < float(mp.group(2)) <= 5:
+            a_, b_ = float(mp.group(1)), float(mp.group(2))
+            val = round(val * a_ / (a_ + b_))
+            found = (val * unit, final, a_)
+            continue
         rate = None
         for mm in re.finditer(r"(\d{1,2}(?:\.\d{1,3})?)\s*%", note):
             ctx = note[max(0, mm.start() - 60): mm.start()]
