@@ -1056,6 +1056,7 @@ AG_RE = re.compile("|".join(sorted(map(re.escape, TECH_AGENCIES), key=len, rever
 # 등급 글자: 'A등급', 'A, BBB 등급', 'A 및 BBB' — 'A사'·'Series A' 같은 건 제외
 GRADE_RE = re.compile(r"(?<![A-Za-z가-힣0-9])(AA|A|BBB|BB)(?![A-Za-z0-9])(?!\s*사)(?=\s*(?:등급|,|및|과|와|/|·|\)|$|\s|['\u2019\u201d\x22]|를|을|로|의))")
 TECH_MISS = []   # 등급을 못 읽은 신고서의 '기술평가' 주변 문장(확인용)
+LAST_TECH_SNIPS = []   # 마지막으로 분석한 신고서에서 등급을 못 읽었을 때의 확인용 문장
 
 
 def _ag_key(a):
@@ -1289,6 +1290,8 @@ def analyze_document(xml_text):
     out["track"], out["trackEvidence"] = listing_track(plain)
     out["discountRate"] = discount_rate(plain)
     out["techGrades"] = tech_grades(plain)
+    global LAST_TECH_SNIPS                      # 등급을 못 읽었을 때 확인용 문장(원문 대조 로그에 남김, 상세 파일엔 저장 안 함)
+    LAST_TECH_SNIPS = [] if out["techGrades"] else tech_snips(plain, 5)
     out.update(uw_fee(xml_text, plain))
     try:                                         # 인수대가 표 합계(정정 후·확정 공모가 기준이면 그대로 씀)
         t = uw_fee_total(xml_text)

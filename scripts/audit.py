@@ -120,6 +120,7 @@ def main():
         except Exception:
             det = {}
         fresh = {}
+        dartlib.LAST_TECH_SNIPS = []
         try:
             U.dart_detail(dt, code, name, date.fromisoformat(it["listed"]), fresh, 0, heavy=True, light=False,
                           tech=U.has_tech_eval(it.get("track")))
@@ -153,6 +154,10 @@ def main():
             ts_new = None
         fresh["totalShares"] = ts_new
         ok_any = True
+        if U.has_tech_eval(it.get("track")) and not fresh.get("techGrades") and not det.get("techGrades"):
+            # 기술평가 특례인데 등급을 못 읽음 → 원문 문장을 남겨 파서를 고칠 수 있게(낮 업데이트는 techVer=10 이면 다시 안 봄)
+            runlog.setdefault("techMiss", []).append({"name": name, "listed": it["listed"], "rcpNo": fresh.get("rcpNo"),
+                                                      "snips": dartlib.LAST_TECH_SNIPS[:5]})
         diffs = []
         for label, get in CMP.items():
             a, b = get(det), get(fresh)
