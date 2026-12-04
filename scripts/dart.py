@@ -1008,7 +1008,7 @@ def uw_fee_total(xml_text):
         rate = None
         for mm in re.finditer(r"(\d{1,2}(?:\.\d{1,3})?)\s*%", note):
             ctx = note[max(0, mm.start() - 60): mm.start()]
-            if "성과" in ctx or "한도" in ctx or re.search(r"물량의\s*$|취득", ctx[-20:]) or not 0.2 <= float(mm.group(1)) <= 10:
+            if re.search(r"성과|인센티브|재량|추가\s*수수료", ctx) or "한도" in ctx or re.search(r"물량의\s*$|취득", ctx[-20:]) or not 0.2 <= float(mm.group(1)) <= 10:
                 continue                                        # 성과수수료·상장주선인 의무인수 비율(3%) 제외
             rate = float(mm.group(1))
             break
