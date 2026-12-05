@@ -330,7 +330,7 @@ footer details{margin-bottom:12px}
   </section>
 
   <footer>
-    출처: 예비심사·신규상장·기술성장기업 = KIND(한국거래소) · 수요예측·청약 일정 = 38커뮤니케이션(+KIND 공모기업) · 증권신고서·공시·실적 = DART · 공모가·수요예측 = KIND·38커뮤니케이션 · 시세 = 네이버 금융.
+    출처: 예비심사·신규상장·기술성장기업 = KIND(한국거래소) · 수요예측·청약 일정 = 38커뮤니케이션(+KIND 공모기업) · 증권신고서·공시·실적 = DART · 공모가·수요예측 = KIND·38커뮤니케이션 · 주가·시총 = 한국거래소(KRX Open API, 전 영업일 종가) · PER·PBR 등 투자지표 = 네이버 금융.
     평일 장 마감 후 자동 업데이트. 개인 참고용이며 투자 권유가 아닙니다.
   </footer>
 </div>
@@ -1321,7 +1321,7 @@ async function downloadExcel(){
       const t1 = ws.getCell(1, 1); t1.value = `IPO 동향 분석 · ${S.name} (${rows.length.toLocaleString('ko-KR')}건)`;
       t1.font = { name: FONT, size: 14, bold: true, color: { argb: NAVY } };
       ws.mergeCells(2, 1, 2, Math.min(nc, 8));
-      const t2 = ws.getCell(2, 1); t2.value = `기준 ${upd} (KST) · 출처 KIND·DART·네이버금융 · 금액 단위 억원, 비율은 %`;
+      const t2 = ws.getCell(2, 1); t2.value = `기준 ${upd} (KST) · 출처 KIND·DART·KRX·네이버금융 · 금액 단위 억원, 비율은 %`;
       t2.font = { name: FONT, size: 9, color: { argb: 'FF6B7280' } };
       ws.getRow(1).height = 24;
       const hr = ws.getRow(4); hr.height = 30;
