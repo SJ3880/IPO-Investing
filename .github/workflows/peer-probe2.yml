@@ -1,5 +1,5 @@
-# 일회성 확인(임시 브랜치 전용) — 저장소에 등록된 KRX 키 이름 확인(값은 출력 안 함)
-name: KRX 키 등록 확인
+# 일회성 확인(임시 브랜치 전용) — KRX Open API 과거 자료 범위·속도
+name: KRX 속도 확인
 
 on:
   push:
@@ -11,18 +11,25 @@ jobs:
     steps:
       - name: 확인
         env:
-          A: ${{ secrets.KRX_API_KEY }}
-          B: ${{ secrets.KRX_KEY }}
-          C: ${{ secrets.KRX_OPENAPI_KEY }}
-          D: ${{ secrets.KRX_AUTH_KEY }}
-          E: ${{ secrets.KRX_OPEN_API_KEY }}
-          F: ${{ secrets.KRX }}
+          K: ${{ secrets.KRX_API_KEY }}
         run: |
-          for v in A:KRX_API_KEY B:KRX_KEY C:KRX_OPENAPI_KEY D:KRX_AUTH_KEY E:KRX_OPEN_API_KEY F:KRX; do
-            n=${v%%:*}; nm=${v#*:}; val=${!n}; echo "$nm: $([ -n "$val" ] && echo 등록됨 || echo 없음)"
-          done
-          if [ -n "$A$B$C$D$E$F" ]; then
-            K="${A:-${B:-${C:-${D:-${E:-$F}}}}}"
-            code=$(curl -s -o /tmp/r.json -w '%{http_code}' -H "AUTH_KEY: $K" "https://data-dbg.krx.co.kr/svc/apis/sto/stk_bydd_trd?basDd=20261204")
-            echo "KRX 호출 HTTP $code"; head -c 300 /tmp/r.json; echo
-          fi
+          cat > p.py <<'EOF'
+          import os, time, json, requests
+          from concurrent.futures import ThreadPoolExecutor
+          K = os.environ["K"]
+          def get(ep, d):
+              t = time.time()
+              r = requests.get(f"https://data-dbg.krx.co.kr/svc/apis/sto/{ep}", params={"basDd": d}, headers={"AUTH_KEY": K}, timeout=60)
+              j = r.json().get("OutBlock_1") or []
+              return d, ep, r.status_code, len(j), round(time.time() - t, 2), j[:1]
+          for d in ["20150102", "20100104", "20181001", "20261204"]:
+              for ep in ["stk_bydd_trd", "ksq_bydd_trd"]:
+                  x = get(ep, d); print(x[:5]);
+          print(json.dumps(get("ksq_bydd_trd", "20261204")[5], ensure_ascii=False))
+          ds = ["202611%02d" % i for i in range(2, 28)]
+          t = time.time()
+          with ThreadPoolExecutor(8) as ex:
+              res = list(ex.map(lambda d: get("ksq_bydd_trd", d), ds))
+          print("병렬 8개, 26일:", round(time.time() - t, 1), "초", [r[2:5] for r in res])
+          EOF
+          python p.py
