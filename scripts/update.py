@@ -2060,10 +2060,67 @@ def add_peer_stats(items, universe, today):
         it["uwStats"] = stats
 
 
+KRX_KEY = os.environ.get("KRX_API_KEY", "").strip()
+
+
+def krx_check(items):
+    """KRX Open API(거래소 공식 일별매매정보) 종가로 네이버 시세 대조. KRX 자료는 다음 영업일 아침에 올라오므로
+    가장 최근에 받을 수 있는 날짜(보통 전 영업일)로 맞춰 본다. 수정주가 시세·수익률은 계속 네이버 기준."""
+    if not KRX_KEY:
+        return None
+    rows, day = {}, None
+    for back in range(0, 8):
+        d = (datetime.now(KST) - timedelta(days=back)).strftime("%Y%m%d")
+        got = {}
+        for ep in ("stk_bydd_trd", "ksq_bydd_trd"):
+            try:
+                r = requests.get(f"https://data-dbg.krx.co.kr/svc/apis/sto/{ep}", params={"basDd": d},
+                                 headers={"AUTH_KEY": KRX_KEY}, timeout=30)
+                for x in (r.json().get("OutBlock_1") or []):
+                    c = x.get("TDD_CLSPRC", "").replace(",", "")
+                    if c and c != "0":
+                        got[x["ISU_CD"]] = int(float(c))
+            except Exception as e:
+                print("KRX 오류", ep, d, str(e)[:120])
+        if got:
+            rows, day = got, f"{d[:4]}-{d[4:6]}-{d[6:]}"
+            break
+    if not rows:
+        print("KRX: 받은 자료 없음")
+        return {"date": None, "n": 0, "diff": []}
+    n, diff = 0, []
+    for it in items:
+        if it.get("delisted"):
+            continue
+        kc = rows.get(PRICE_CODE.get(it["code"], it["code"]))
+        if not kc:
+            continue
+        try:
+            bars = {b[0]: b for b in json.loads((PRICES / f"{it['code']}.json").read_text("utf-8"))}
+        except Exception:
+            bars = {}
+        b = bars.get(day)
+        if not b:
+            continue
+        n += 1
+        nc = b[4]
+        if nc and abs(nc / kc - 1) > 0.01:   # 네이버는 KRX+넥스트레이드 통합 종가라 1% 안쪽 차이는 정상
+            diff.append({"code": it["code"], "name": it["name"], "naver": nc, "krx": kc})
+    print(f"KRX 종가 대조({day}): {n}종목, 차이 {len(diff)}건", [f"{x['name']} 네이버 {x['naver']:,} / KRX {x['krx']:,}" for x in diff[:10]])
+    return {"date": day, "n": n, "diff": diff}
+
+
 def save(items, model_meta, missing, dart_on):
     items.sort(key=lambda x: x["listed"], reverse=True)
     out = {"updated": datetime.now(KST).strftime("%Y-%m-%d %H:%M"), "count": len(items),
            "dart": dart_on, "ai": bool(CLAUDE_KEY), "model": model_meta, "items": items}
+    try:
+        kc = krx_check(items)
+    except Exception as e:
+        kc = None; print("KRX 대조 실패", str(e)[:200])
+    if kc is not None:
+        out["krx"] = {"date": kc["date"], "n": kc["n"], "diffN": len(kc["diff"])}
+        (DATA / "krx_check.json").write_text(json.dumps(kc, ensure_ascii=False, indent=1), "utf-8")
     (DATA / "ipos.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), "utf-8")
     with open(DATA / "missing_offer.csv", "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)

@@ -39,6 +39,7 @@ jobs:
         env:
           DART_API_KEY: ${{ secrets.DART_API_KEY }}            # 유통물량·사업내용·공시 (무료)
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}  # 사업 요약 AI (선택, 유료)
+          KRX_API_KEY: ${{ secrets.KRX_API_KEY }}              # 거래소 공식 종가 대조 (무료)
         run: python scripts/update.py
         timeout-minutes: 95       # 스크립트가 스스로 80분 안쪽에서 마무리함(이건 안전장치)
 
