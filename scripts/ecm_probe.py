@@ -33,11 +33,16 @@ for f in sorted(SRC.glob("deal_*.json.gz")):
             rec["err"] = str(e)[:200]; continue
         pos = [m.end() for m in re.finditer(r"인수대가에\s*관한\s*사항", xml)]
         for p in pos[-3:]:
-            m = re.search(r"<TABLE\b.*?</TABLE>", xml[p:p + 60000], re.S | re.I)
-            if not m:
-                continue
-            rows = [cells(tr) for tr in re.findall(r"<TR\b.*?</TR>", m.group(0), re.S | re.I)]
-            rec["tables"].append({"doc": d["title"], "rcp": d["rcp"], "rows": rows})
+            unit = ""
+            for m in list(re.finditer(r"<TABLE\b.*?</TABLE>", xml[p:p + 80000], re.S | re.I))[:4]:
+                plain = valuation._plain(m.group(0))
+                u = re.search(r"단위\s*[:：]?\s*(천원|백만원|원)", plain)
+                if u and len(plain) < 60:
+                    unit = u.group(1); continue
+                if re.search(r"수수료", plain) and re.search(r"증권|투자", plain):
+                    rows = [cells(tr) for tr in re.findall(r"<TR\b.*?</TR>", m.group(0), re.S | re.I)]
+                    rec["tables"].append({"doc": d["title"], "rcp": d["rcp"], "unit": unit or (u.group(1) if u else ""), "rows": rows})
+                    break
         if rec["tables"]:
             break
     res[r["code"]] = rec
