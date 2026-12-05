@@ -1,34 +1,28 @@
-# 일회성 조회(임시 브랜치 전용) — main 에는 올리지 않음
-name: 비교회사 원문 조회4
+# 일회성 확인(임시 브랜치 전용) — 저장소에 등록된 KRX 키 이름 확인(값은 출력 안 함)
+name: KRX 키 등록 확인
 
 on:
   push:
     branches: [tmp-peer-probe2]
 
-permissions:
-  contents: write
-
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - run: pip install -r scripts/requirements.txt
-      - name: 조회
+      - name: 확인
         env:
-          DART_API_KEY: ${{ secrets.DART_API_KEY }}
-        run: python -u scripts/peer_probe4.py
-        timeout-minutes: 80
-      - name: 결과 저장(임시 브랜치)
-        if: ${{ !cancelled() }}
+          A: ${{ secrets.KRX_API_KEY }}
+          B: ${{ secrets.KRX_KEY }}
+          C: ${{ secrets.KRX_OPENAPI_KEY }}
+          D: ${{ secrets.KRX_AUTH_KEY }}
+          E: ${{ secrets.KRX_OPEN_API_KEY }}
+          F: ${{ secrets.KRX }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f data/debug/probe5
-          git diff --cached --quiet && exit 0
-          git commit -m "비교회사·유통물량 원문 조회 결과"
-          git push origin HEAD:tmp-peer-probe2
+          for v in A:KRX_API_KEY B:KRX_KEY C:KRX_OPENAPI_KEY D:KRX_AUTH_KEY E:KRX_OPEN_API_KEY F:KRX; do
+            n=${v%%:*}; nm=${v#*:}; val=${!n}; echo "$nm: $([ -n "$val" ] && echo 등록됨 || echo 없음)"
+          done
+          if [ -n "$A$B$C$D$E$F" ]; then
+            K="${A:-${B:-${C:-${D:-${E:-$F}}}}}"
+            code=$(curl -s -o /tmp/r.json -w '%{http_code}' -H "AUTH_KEY: $K" "https://data-dbg.krx.co.kr/svc/apis/sto/stk_bydd_trd?basDd=20261204")
+            echo "KRX 호출 HTTP $code"; head -c 300 /tmp/r.json; echo
+          fi
