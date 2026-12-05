@@ -28,6 +28,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f data/debug/ecm
-          git commit -m "ECM 원문 조회 결과" || true
+          git add -f data/debug/ecm2
+          git commit -m "ECM 원문 조회 결과2" || true
           git push
