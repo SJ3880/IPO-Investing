@@ -1,4 +1,4 @@
-"""일회성 조회(임시 브랜치 전용) 3차: 최신 투자설명서의 '인수대가에 관한 사항' 표(증권사별 인수수수료·성과수수료 확정 금액)"""
+"""일회성 조회(임시 브랜치 전용) 3차: '인수인의 (당사에 대한) 투자내역' 섹션 통째로 — 최신 투자설명서"""
 import gzip, json, os, re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -8,44 +8,23 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "data" / "debug" / "ecm"
 OUT = ROOT / "data" / "debug" / "ecm3"
 OUT.mkdir(parents=True, exist_ok=True)
+T = json.loads((ROOT / "data" / "debug" / "ecm3_targets.json").read_text("utf-8"))
 dt = dartlib.Dart(os.environ["DART_API_KEY"], print)
-
-
-def cells(row):
-    out = []
-    for m in re.finditer(r"<(TD|TH|TE|TU)\b([^>]*)>(.*?)</\1>", row, re.S | re.I):
-        rs = re.search(r'ROWSPAN="?(\d+)', m.group(2), re.I)
-        out.append({"t": re.sub(r"\s+", " ", valuation._plain(m.group(3))).strip(), "rs": int(rs.group(1)) if rs else 1})
-    return out
-
-
-res = {}
-for f in sorted(SRC.glob("deal_*.json.gz")):
+PAT = re.compile(r"인수인의?\s*(?:당사|발행회사|회사)?(?:에\s*대한|에\s*대하여)?\s*(?:증권\s*)?(?:투자|취득)\s*내역|상장주선인의?\s*(?:증권|주식)\s*(?:취득|보유)\s*내역|인수인의?\s*(?:주식|증권)\s*(?:보유|취득)")
+for name, code in T.items():
+    f = SRC / f"deal_{code}.json.gz"
     r = json.load(gzip.open(f, "rt"))
-    if r.get("type") == "스팩합병":
-        continue
-    docs = [d for d in r.get("docs", []) if "실적" not in d["title"]]
-    rec = {"name": r["name"], "tables": []}
-    for d in docs[:2]:
+    docs = [d for d in r["docs"] if "투자설명서" in d["title"]] or [d for d in r["docs"] if "실적" not in d["title"]]
+    rec = {"name": name, "code": code, "secs": []}
+    if docs:
         try:
-            xml = dt.document_text(d["rcp"])
-        except Exception as e:
-            rec["err"] = str(e)[:200]; continue
-        pos = [m.end() for m in re.finditer(r"인수대가에\s*관한\s*사항", xml)]
-        for p in pos[-3:]:
-            unit = ""
-            for m in list(re.finditer(r"<TABLE\b.*?</TABLE>", xml[p:p + 80000], re.S | re.I))[:4]:
-                plain = valuation._plain(m.group(0))
-                u = re.search(r"단위\s*[:：]?\s*(천원|백만원|원)", plain)
-                if u and len(plain) < 60:
-                    unit = u.group(1); continue
-                if re.search(r"수수료", plain) and re.search(r"증권|투자", plain):
-                    rows = [cells(tr) for tr in re.findall(r"<TR\b.*?</TR>", m.group(0), re.S | re.I)]
-                    rec["tables"].append({"doc": d["title"], "rcp": d["rcp"], "unit": unit or (u.group(1) if u else ""), "rows": rows})
+            plain = valuation._plain(dt.document_text(docs[0]["rcp"]))
+            for m in PAT.finditer(plain):
+                rec["secs"].append(plain[m.start(): m.start() + 6000])
+                if len(rec["secs"]) >= 4:
                     break
-        if rec["tables"]:
-            break
-    res[r["code"]] = rec
-    print(r["name"], len(rec["tables"]), flush=True)
-with gzip.open(OUT / "fees.json.gz", "wt", encoding="utf-8") as fh:
-    json.dump(res, fh, ensure_ascii=False)
+        except Exception as e:
+            rec["err"] = str(e)[:200]
+    with gzip.open(OUT / f"{code}.json.gz", "wt", encoding="utf-8") as fh:
+        json.dump(rec, fh, ensure_ascii=False)
+    print(name, len(rec["secs"]), flush=True)
