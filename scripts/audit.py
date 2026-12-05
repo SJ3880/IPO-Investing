@@ -24,7 +24,7 @@ LOGF = U.DATA / "debug" / "audit_log.json"
 
 # 신고서·주요정보에서 오는 값(이것만 새로 읽은 값으로 바꾼다. 시세·공시·요약 등은 그대로 둠)
 DOC_KEYS = ("rcpNo", "rcpTitle", "lockup", "lockupTables", "track", "trackEvidence", "techGrades", "floatAtListing",
-            "discountRate", "valuation", "fundDoc", "totalShares", "uwFeeRateDoc", "uwFeeAmtDoc", "perfFeeRate",
+            "discountRate", "valuation", "fundDoc", "totalShares", "uwFeeRateDoc", "uwFeeAmtDoc", "uwFeeAmtFinal", "perfFeeRate",
             "shares", "amount", "uwFee", "uwFeeRate", "oldShareRatio", "underwriters", "uwMethod", "putback", "uwDetail")
 CMP = {   # 비교해서 기록할 값: 이름 → 꺼내는 방법
     "신고서 번호": lambda d: d.get("rcpNo"),
@@ -35,6 +35,8 @@ CMP = {   # 비교해서 기록할 값: 이름 → 꺼내는 방법
     "구주매출(%)": lambda d: d.get("oldShareRatio"),
     "인수수수료": lambda d: d.get("uwFee"),
     "인수수수료율(신고서)": lambda d: d.get("uwFeeRateDoc"),
+    "인수수수료(인수대가 표 합계)": lambda d: d.get("uwFeeAmtDoc"),
+    "인수대가 표 확정 공모가 기준": lambda d: d.get("uwFeeAmtFinal"),
     "성과수수료": lambda d: d.get("perfFeeRate"),
     "평가방법": lambda d: (d.get("valuation") or {}).get("method"),
     "적용 배수": lambda d: (d.get("valuation") or {}).get("appliedMult"),
@@ -93,8 +95,20 @@ def main():
         old_log = []
     runlog = {"at": datetime.now(U.KST).strftime("%Y-%m-%d %H:%M"), "from": st["cursor"],
               "range": [batch[0]["listed"], batch[-1]["listed"]] if batch else None, "checked": [], "changed": [], "errors": []}
+    # 고유번호 목록을 먼저 받아 봄: 실패하면(DART 호출 한도·장애) 아무 회사도 '확인함'으로 표시하지 않고 끝냄
+    # (2026-12-02 밤: 목록을 못 받아 100개 전부 'File is not a zip file' 인데도 확인한 날이 찍혀 한 바퀴 동안 건너뛰어질 뻔함)
+    try:
+        dt.corp_code("000000")
+    except Exception as e:
+        runlog["errors"].append({"name": "(전체)", "err": f"DART 연결 실패로 오늘 대조 건너뜀: {str(e)[:150]}"})
+        LOGF.write_text(json.dumps(([runlog] + old_log)[:30], ensure_ascii=False, indent=1, default=str), "utf-8")
+        U.log(f"[원문 대조] DART 연결 실패 → 오늘은 건너뜀(확인 표시 안 함): {e}")
+        return
     t0 = time.time()
     done = 0
+    ok_any = False              # 한 회사라도 원문을 제대로 읽었는지
+    failed = []                 # 예외로 끝난 회사(마지막에 '확인한 날' 표시 여부 결정)
+    streak = 0                  # 연속 예외 수
     for it in batch:
         if (time.time() - t0) / 60 > TIME_LIMIT_MIN:
             U.log("[원문 대조] 시간 제한 → 나머지는 다음에")
@@ -106,14 +120,20 @@ def main():
         except Exception:
             det = {}
         fresh = {}
+        dartlib.LAST_TECH_SNIPS = []
         try:
             U.dart_detail(dt, code, name, date.fromisoformat(it["listed"]), fresh, 0, heavy=True, light=False,
                           tech=U.has_tech_eval(it.get("track")))
         except Exception as e:
             runlog["errors"].append({"name": name, "err": str(e)[:200]})
             done += 1
-            _mark(p, det)          # 실패해도 '확인한 날'은 남겨, 다음 밤에 같은 회사만 계속 붙잡지 않게
+            failed.append((p, det))
+            streak += 1
+            if streak >= 10 and not ok_any:
+                U.log("[원문 대조] 처음부터 10곳 연속 오류 → DART 쪽 문제로 보고 중단(확인 표시 안 함)")
+                break
             continue
+        streak = 0
         done += 1
         runlog["checked"].append(name)
         if fresh.get("dartStatus") != "ok":
@@ -133,6 +153,11 @@ def main():
         if ts_new and ts_old and so_then and abs(ts_old / so_then - 1) <= 0.03 and abs(ts_new / so_then - 1) > 0.10:
             ts_new = None
         fresh["totalShares"] = ts_new
+        ok_any = True
+        if U.has_tech_eval(it.get("track")) and not fresh.get("techGrades") and not det.get("techGrades"):
+            # 기술평가 특례인데 등급을 못 읽음 → 원문 문장을 남겨 파서를 고칠 수 있게(낮 업데이트는 techVer=10 이면 다시 안 봄)
+            runlog.setdefault("techMiss", []).append({"name": name, "listed": it["listed"], "rcpNo": fresh.get("rcpNo"),
+                                                      "snips": dartlib.LAST_TECH_SNIPS[:5]})
         diffs = []
         for label, get in CMP.items():
             a, b = get(det), get(fresh)
@@ -144,6 +169,8 @@ def main():
             for k in DOC_KEYS:
                 if fresh.get(k) not in (None, [], ""):
                     det[k] = fresh[k]
+            if fresh.get("uwFeeAmtDoc"):          # 금액과 '확정 공모가 기준' 표시는 항상 같이(새 금액이 희망가 기준이면 표시도 지움)
+                det["uwFeeAmtFinal"] = fresh.get("uwFeeAmtFinal")
             for k in ("parseVer", "valVer", "techVer", "estkVer", "dartDone", "dartStatus"):
                 if k in fresh:
                     det[k] = fresh[k]
@@ -151,6 +178,9 @@ def main():
         det["auditAt"] = date.today().isoformat()
         p.write_text(json.dumps(det, ensure_ascii=False, separators=(",", ":")), "utf-8")
         time.sleep(0.2)
+    if ok_any:                  # 다른 회사는 잘 읽혔으면 회사 문제 → '확인한 날'을 남겨 다음 밤에 같은 회사만 붙잡지 않게
+        for p, det in failed:
+            _mark(p, det)
     st["cursor"] = sum(1 for x in items if aat[x["code"]] or x["name"] in runlog["checked"])
     st["total"] = len(items)
     st["last"] = runlog["at"]

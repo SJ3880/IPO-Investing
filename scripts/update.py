@@ -33,6 +33,7 @@ import dart as dartlib          # noqa: E402
 import kind as kindlib          # noqa: E402
 import pipeline as pipelib      # noqa: E402
 import valuation               # noqa: E402
+import krx                     # noqa: E402
 from model import SimilarCaseModel, features  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -55,6 +56,7 @@ DOC_UNTIL_MIN = 45     # 이때까지만 증권신고서 새로 읽기(남은 �
 LIGHT_UNTIL_MIN = 62   # 이때까지만 공시목록·실적 갱신
 ENRICH_UNTIL_MIN = 72  # 이때까지만 공모 진행 회사 신고서 읽기(넘으면 지난번 값 재사용)
 RUN_START = time.time()
+KRX_ON = False         # 주가는 KRX Open API(거래소 공식) 기준. main()에서 KRX 자료가 다 모였으면 True
 
 
 def mins():
@@ -99,10 +101,18 @@ def num(s):
 def fetch_listings(since: date) -> pd.DataFrame:
     frames = []
     for mt, label in (("stockMkt", "코스피"), ("kosdaqMkt", "코스닥")):
-        r = requests.get("https://kind.krx.co.kr/corpgeneral/corpList.do",
-                         params={"method": "download", "searchType": "13", "marketType": mt},
-                         headers=UA, timeout=60)
-        r.raise_for_status()
+        for k in range(4):                                  # KIND가 가끔 403·연결 끊김을 돌려줌 → 잠깐 쉬고 다시(그대로 끝나면 그날 업데이트가 통째로 빠짐)
+            try:
+                r = requests.get("https://kind.krx.co.kr/corpgeneral/corpList.do",
+                                 params={"method": "download", "searchType": "13", "marketType": mt},
+                                 headers=UA, timeout=60)
+                r.raise_for_status()
+                break
+            except Exception as e:
+                if k == 3:
+                    raise
+                log(f"[KIND] 목록 다시 시도({k + 1}/3): {e}")
+                time.sleep(30 * (k + 1))
         df = pd.read_html(io.StringIO(r.content.decode("euc-kr", errors="ignore")), header=0)[0]
         df["market"] = label
         frames.append(df)
@@ -121,6 +131,11 @@ def fetch_listings(since: date) -> pd.DataFrame:
 
 
 NAME_FIX = {"0158S0": "엘리스그룹"}
+# 외국 기업: KIND 신규상장 목록의 회사코드(SGP070 등)와 실제 종목코드가 달라 시세를 못 받던 곳 → 시세는 실제 종목코드로 받는다
+ALT_NAME = {"SGP070": "프레스티지바이오파마", "JPN100": "에스앤케이"}   # 38·공모 목록에서 쓰는 이름
+# 38에 상장일 시초가가 없어 수정주가 비율을 못 구한 종목: 신문에 난 그때 주가·호가 단위로 확인한 비율(무상증자·액면분할)
+ADJ_FIX = {"255220": 0.25, "289080": 0.5, "241520": 0.67, "138250": 0.1}
+PRICE_CODE = {"SGP070": "950210", "USA120": "950160", "HKG390": "950190", "JPN100": "950180", "CYM160": "900280"}
 
 
 def is_reit(name):
@@ -179,8 +194,10 @@ def ipo_filter(listings, listings_all=None):
             ld = pd.to_datetime(r.get("상장일"), errors="coerce")
             if pd.isna(ld) or ld.date() < SINCE:
                 continue
-            rows.append({"code": cc + "0" if len(cc) == 5 else cc, "name": nm, "sector": r.get("업종"), "product": None,
-                         "listed": ld.date(), "market": r["market"], "listType": lt or None, "delisted": True})
+            code_ = cc + "0" if len(cc) == 5 else cc
+            live = c5(PRICE_CODE[code_]) in alive_c if code_ in PRICE_CODE else False   # 외국 기업: 실제 종목코드로 아직 거래 중
+            rows.append({"code": code_, "name": nm, "sector": r.get("업종"), "product": None,
+                         "listed": ld.date(), "market": r["market"], "listType": lt or None, "delisted": not live})
         if rows:
             dl = pd.DataFrame(rows).drop_duplicates(subset=["code"])
             out = pd.concat([out, dl], ignore_index=True)
@@ -372,6 +389,20 @@ def quality_pass(items, log=print):
     """매 실행 끝에 숫자 점검: 말이 안 되는 값은 고치거나 비우고 data/debug/quality.json 에 기록"""
     fixes, flags = [], []
     fx = lambda it, what, old, new: fixes.append({"name": it["name"], "listed": it["listed"], "what": what, "old": old, "new": new})
+    def _tail(it):
+        """4) 그 밖에 이상해 보이는 값(밴드는 기록만, 범위 밖 값은 비움)"""
+        o, b = it.get("offer"), it.get("band")
+        if o and b and (o < b[0] * 0.6 or o > b[1] * 1.5):
+            flags.append({"name": it["name"], "listed": it["listed"], "what": "공모가가 밴드와 동떨어짐", "v": [o, b]})
+        fl = it.get("floatAtListing")
+        if fl is not None and not (3 <= fl <= 100):
+            fx(it, "유통가능물량", fl, None); it["floatAtListing"] = None
+        vm = it.get("valMult")
+        if vm and not (0.3 <= vm <= 300):
+            fx(it, "적용 배수", vm, None); it["valMult"] = None
+        d = it.get("discOffer")
+        if d is not None and not (-30 <= d <= 80):
+            fx(it, "공모할인율", d, None); it["discOffer"] = None
     for it in items:
         spac = bool(it.get("spac"))
         b = it.get("band")
@@ -391,6 +422,8 @@ def quality_pass(items, log=print):
             it["bandPos"] = band_pos(it.get("offer"), nb) if it.get("offer") else None
         b0 = it.get("band") if isinstance(it.get("band"), list) else None
         fee_base = it.pop("_feeBase", None)                             # 주요정보의 인수금액(인수대가와 같은 기준, 보통 희망가 하단)
+        ud = it.pop("_uwDet", None) or []                               # 인수인별 (인수금액, 수수료)
+        uw_final = it.pop("_uwFinal", None)                             # uwFeeAmtDoc 이 정정 후·확정 공모가 기준 인수대가 합계인지
         o, oa = it.get("offer"), it.get("offerAmount")
         os_, ts = it.get("offerShares"), it.get("totalShares")
         # 1) 공모주식수가 상장예정주식수보다 크거나 80% 넘으면 잘못 읽은 것
@@ -424,6 +457,39 @@ def quality_pass(items, log=print):
         rd = it.get("uwFeeRateDoc")
         if rd is not None and not (0.2 <= rd <= 10):
             fx(it, "수수료율(신고서)", rd, None); it["uwFeeRateDoc"] = rd = None
+        # 수수료율을 표의 다른 숫자(공동주관사 1건의 비율, 성과수수료 등)로 잘못 읽은 경우:
+        # 인수인별 표(인수금액·수수료)의 비율이 신고서 금액을 설명하는데 읽은 수수료율과는 동떨어지면 수수료율을 버리고 표 비율을 쓴다
+        # (파두 1.0% → 표 3.0%, 제테마 1.0% → 4.5%·3.5%, 코스메카코리아 0.4% → 2.0%). 정액(1천만원 단위) 금액은 최저 수수료일 수 있어 그대로 둠
+        amt_doc = it.get("uwFeeAmtDoc")
+        if rd and ud and amt_doc and amt_doc % 10_000_000:
+            ua, uf = sum(a for a, _ in ud), sum(f for _, f in ud)
+            r_det = uf / ua * 100
+            rr = [f / a * 100 for a, f in ud]
+            same = max(rr) - min(rr) <= 0.1 * r_det
+            if 0.5 <= r_det <= 10 and not (0.6 <= rd / r_det <= 1.67) and (
+                    abs(amt_doc / uf - 1) <= 0.02 or (same and abs(amt_doc / oa * 100 / r_det - 1) <= 0.1)):
+                fx(it, "수수료율(신고서, 인수인별 표와 다름)", rd, None)
+                it["uwFeeRateDoc"] = rd = None
+                it["uwFeeRate"] = round(r_det, 2)
+        amt_doc = it.get("uwFeeAmtDoc")
+        if uw_final and amt_doc and oa and rd and amt_doc % 10_000_000 and amt_doc / oa * 100 < rd * 0.6:
+            # 확정 합계가 신고서 수수료율로 본 금액의 60%도 안 됨(정액 아님) → 표의 한 줄(인수인 1곳)만 읽은 것
+            # (필에너지: 8.4억 = 미래에셋 35% 몫, 수수료율 2.5% × 956억 ≈ 24억) → 확정 합계로 쓰지 않고 예전 방식으로
+            fx(it, "인수수수료(확정 표 합계가 일부만)", amt_doc, None)
+            uw_final = False
+            it["uwFeeAmtDoc"] = amt_doc = None
+        if uw_final and amt_doc and oa and rd and amt_doc / oa * 100 > rd * 2:
+            # 확정 합계 비율이 신고서 수수료율의 2배 넘음 → 수수료율로 성과(인센티브)수수료 숫자를 읽은 것(에이피알 1.0% vs 3.6%)
+            fx(it, "수수료율(신고서, 확정 표 합계와 동떨어짐)", rd, None)
+            it["uwFeeRateDoc"] = rd = None
+        if uw_final and amt_doc and oa and 0.2 <= amt_doc / oa * 100 <= 15:
+            # 투자설명서 '인수대가에 관한 사항' 표의 확정 공모가 기준 합계(모든 인수인·모집+매출) = 실제 인수수수료 → 그대로 씀
+            if amt_doc != (it.get("uwFee") or amt_doc):
+                fx(it, "인수수수료 금액(인수대가 표 확정 합계)", it.get("uwFee"), amt_doc)
+            it["uwFee"] = it["uwFeeAmtDoc"] = amt_doc
+            it["uwFeeRate"] = round(amt_doc / oa * 100, 2)
+            _tail(it)
+            continue
         cands = []
         for src in ("uwFee", "uwFeeAmtDoc"):
             v = it.get(src)
@@ -475,19 +541,7 @@ def quality_pass(items, log=print):
         it["uwFee"] = v
         if v:                                                          # 실효 수수료율 = 최종 금액 ÷ 확정 공모금액(희망가 기준 옛 비율이 남지 않게)
             it["uwFeeRate"] = round(v / oa * 100, 2)
-        # 4) 그 밖에 이상해 보이는 값(자동 수정은 안 하고 기록만)
-        b = it.get("band")
-        if o and b and (o < b[0] * 0.6 or o > b[1] * 1.5):
-            flags.append({"name": it["name"], "listed": it["listed"], "what": "공모가가 밴드와 동떨어짐", "v": [o, b]})
-        fl = it.get("floatAtListing")
-        if fl is not None and not (3 <= fl <= 100):
-            fx(it, "유통가능물량", fl, None); it["floatAtListing"] = None
-        vm = it.get("valMult")
-        if vm and not (0.3 <= vm <= 300):
-            fx(it, "적용 배수", vm, None); it["valMult"] = None
-        d = it.get("discOffer")
-        if d is not None and not (-30 <= d <= 80):
-            fx(it, "공모할인율", d, None); it["discOffer"] = None
+        _tail(it)
     (DATA / "debug").mkdir(exist_ok=True)
     (DATA / "debug" / "quality.json").write_text(json.dumps({"fixes": fixes, "flags": flags}, ensure_ascii=False, indent=1), "utf-8")
     log(f"[점검] 자동 수정 {len(fixes)}건 · 확인 필요 {len(flags)}건 (data/debug/quality.json)")
@@ -496,6 +550,54 @@ def quality_pass(items, log=print):
 def has_tech_eval(track):
     """전문평가기관 기술평가를 받는 상장 유형(기술평가 2곳, 소부장 1곳, 사업모델)"""
     return bool(re.search(r"기술평가|소부장|사업모델", str(track or "")))
+
+
+UW_FULL = [(r"^케이비증권$", "KB증권"), (r"^케이비투자증권$|^KB투자증권$", "KB투자증권"),
+           (r"^엔에이치투자증권$", "NH투자증권"), (r"^아이비케이투자증권$", "IBK투자증권"), (r"^비엔케이투자증권$", "BNK투자증권"),
+           (r"^유진증권$", "유진투자증권"), (r"^아이엠증권$", "iM증권"), (r"^디비금융투자$", "DB금융투자"), (r"^에스케이증권$", "SK증권"),
+           (r"^현대차투자증권$", "현대차증권")]
+
+
+def norm_uw_name(u):
+    """주관사 이름 표기 통일: '(주)'·'주식회사'·'(농협)' 등 떼고 한글 표기(케이비·엔에이치)를 통상 이름으로.
+       당시 회사 이름(대우증권·하나금융투자·신한금융투자 등)은 그대로 둔다"""
+    c = re.sub(r"\(구\)|\(주\)|㈜|주식회사|\(농협\)|\(영업소\)", "", str(u or "")).strip()
+    c = re.sub(r"\s+", "", c) if not re.search(r"서울지점|[A-Za-z]{3,}\s", c) else re.sub(r"\s+", " ", c)
+    if not c or c == "-":
+        return None
+    for pat, v in UW_FULL:
+        if re.search(pat, c):
+            return v
+    return c
+
+
+def norm_uw_list(lst):
+    out = []
+    for u in lst or []:
+        n = norm_uw_name(u)
+        if n and n not in out:
+            out.append(n)
+    return out or None
+
+
+def clean_tech_ev(tg):
+    """기술평가 등급 근거 문장 다듬기: 표 구분자('| '), '&cr', 앞에 붙은 소제목('가. … 관련 기업 위험'),
+       앞쪽의 거래소 규정 설명('동 상장규정에 따라 … 하고 있으며,')을 떼고 회사 자신의 결과 문장만 남김"""
+    if not isinstance(tg, dict) or not tg.get("ev"):
+        return tg
+    ev = re.sub(r"\s*&cr;?\s*", " ", str(tg["ev"]))
+    ev = re.sub(r"\s+", " ", ev).strip(" |.")
+    for _ in range(3):
+        m = (re.match(r"^\[[^\]]{0,80}\]\s*", ev) or re.match(r"^\(?[가-하0-9]{1,2}[.)]\s*(?=(?:당\s?사|동사|㈜|주식회사))", ev)
+             or re.match(r"^\(?[가-하0-9]{1,2}[.)]\s*[^.|]{0,80}?(?:위험|관련|요건)\s*(?=(?:당\s?사|동사|㈜|주식회사))", ev))
+        if not m:
+            break
+        ev = ev[m.end():]
+    if re.match(r"^(?:동\s*)?(?:코스닥시장\s*)?상장\s*규정", ev):
+        m = re.search(r"(?:하고\s*있으며|있으며|있고|하며),\s*(?=\S+(?:는|은)\s)", ev)
+        if m and re.search(r"등급", ev[m.end():]):
+            ev = ev[m.end():]
+    return {**tg, "ev": ev}
 
 
 def spac_info(sp, dt, cache):
@@ -896,8 +998,10 @@ def fetch_daily(code, count=3000):
 def load_or_fetch(code, listed):
     """저장해 둔 일봉이 있으면 최근 15거래일만 받아 이어 붙인다(빠름).
     겹치는 날 가격이 다르면(액면분할·무상증자 등으로 과거 가격이 수정된 경우) 전체를 새로 받는다."""
-    p = PRICES / f"{code}.json"
     since = listed.isoformat()
+    if KRX_ON:                                         # 거래소 공식 시세(수정주가로 환산)
+        return krx.adjusted(PRICE_CODE.get(code, code), since), "krx"
+    p = PRICES / f"{code}.json"
     if p.exists():
         try:
             old = json.loads(p.read_text("utf-8"))
@@ -908,7 +1012,7 @@ def load_or_fetch(code, listed):
                 and not (mark.exists() and mark.read_text().strip() == since)):
             old = []                                   # 상장일이 앞당겨진 경우(스팩합병 상장일 수정 등) → 전체 새로 받기
         if old:
-            recent = fetch_daily(code, count=15)
+            recent = fetch_daily(PRICE_CODE.get(code, code), count=15)
             if recent:
                 have = {b[0]: b for b in old}
                 settled = {b[0] for b in old[:-2]}            # 마지막 2일은 장중에 받았을 수 있어 비교에서 뺌
@@ -919,7 +1023,7 @@ def load_or_fetch(code, listed):
                     merged.update({b[0]: b for b in recent})
                     return [merged[d] for d in sorted(merged) if d >= since], "recent"
     time.sleep(0.1)
-    bars = [b for b in fetch_daily(code) if b[0] >= since]
+    bars = [b for b in fetch_daily(PRICE_CODE.get(code, code)) if b[0] >= since]
     if bars and bars[0][0] > (listed + timedelta(days=10)).isoformat():
         (PRICES / f"{code}.start").write_text(since)   # 다음부터는 매번 전체를 다시 받지 않음
     return bars, "full"
@@ -1140,7 +1244,7 @@ def dart_detail(dt, code, name, listed, det, ai_budget, heavy=True, spac=False, 
                 det["demandDoc"] = info.get("demandDoc")
                 det.pop("listingType", None)
                 det["_bizText"] = info["bizText"]
-                for k in ("uwFeeRateDoc", "uwFeeAmtDoc", "perfFeeRate"):
+                for k in ("uwFeeRateDoc", "uwFeeAmtDoc", "uwFeeAmtFinal", "perfFeeRate"):
                     det[k] = info.get(k)
                 if not spac:
                     det.update(dt.estk(corp, listed))
@@ -1355,13 +1459,21 @@ def main():
         except Exception:
             pass
 
+    global KRX_ON
+    try:
+        KRX_ON = krx.sync({PRICE_CODE.get(r["code"], r["code"]): r["listed"] for _, r in listings.iterrows()}, log, budget_min=30)
+    except Exception as e:
+        log(f"KRX 시세 받기 실패: {str(e)[:200]}")
+        KRX_ON = krx.ready()
+    log(f"[시세] 출처: {'KRX Open API' if KRX_ON else '네이버(KRX 자료 모으는 중)'}")
     universe, items, missing = [], [], []
-    n_fetch = {"full": 0, "recent": 0}
+    n_fetch = {"full": 0, "recent": 0, "krx": 0}
     for i, row in listings.iterrows():
         code, name, listed = row["code"], str(row["name"]), row["listed"]
         name = NAME_FIX.get(code, name)               # KIND 목록 이름이 실제 회사명과 다른 경우
         alt = row.get("altName") if "altName" in row else None
         alt = alt if isinstance(alt, str) and alt.strip() else None
+        alt = alt or ALT_NAME.get(code)
 
         def mrow(d0, rows, lo, hi, _n=name, _a=alt):
             """지금 이름으로 먼저, 못 찾으면 상장 당시 이름으로(이름이 바뀐 회사: 캐리소프트→캐리 등)"""
@@ -1370,11 +1482,11 @@ def main():
         dl = row.get("delisted") is True or str(row.get("delisted")) == "True"   # 빈칸(NaN)은 상장폐지 아님
         none_mark = PRICES / f"{code}.none"            # 상장폐지라 시세를 못 받는 종목: 매일 다시 받지 않음
         try:
-            if dl and none_mark.exists():
+            if dl and none_mark.exists() and not KRX_ON:
                 bars, how = [], "recent"
             else:
                 bars, how = load_or_fetch(code, listed)
-                if dl and not bars:
+                if dl and not bars and not KRX_ON:
                     none_mark.write_text("")
             n_fetch[how] += 1
         except Exception as e:
@@ -1422,15 +1534,20 @@ def main():
                      or (mrow(listed, memo_offers, -3, 3) or {}).get("offer"))
             # 네이버 일봉은 무상증자·액면분할이 반영된 '수정주가'. 38의 실제 시초가와 비교해 비율(adj)을 구해
             # 공모가도 같은 기준으로 바꿔 수익률을 계산한다. (예: 무상증자 1:1 → adj 0.5)
+            kr0 = krx.raw_bars(PRICE_CODE.get(code, code), listed.isoformat())[:1] if KRX_ON else []
+            if kr0 and kr0[0][0] <= (listed + timedelta(days=5)).isoformat():   # 거래소 상장일 실제 시가·종가(수정 전)
+                m38 = {**(m38 or {}), "open": kr0[0][1], "firstClose": kr0[0][4], "_krx": True}
             raw_open = (m38 or {}).get("open")
-            if (raw_open and offer and not tick_ok(raw_open) and tick_ok(bars[0][1])
+            if not (m38 or {}).get("_krx") and (raw_open and offer and not tick_ok(raw_open) and tick_ok(bars[0][1])
                     and 0.6 <= bars[0][1] / offer <= 4.0):           # 38 시초가가 호가 단위에 안 맞음 → 38 오기, 시세 그대로
                 log(f"  - {name}: 38 시초가 {raw_open:,}원이 호가 단위와 안 맞아 무시(시세 시가 {bars[0][1]:,}원)")
                 m38 = {k: v for k, v in m38.items() if k not in ("open", "firstClose")}
                 raw_open = None
             adj = bars[0][1] / raw_open if raw_open else 1.0
-            if abs(adj - 1) < 0.03:
+            if abs(adj - 1) < (0.002 if (m38 or {}).get("_krx") else 0.03):   # 거래소 원자료끼리 비교면 거의 정확
                 adj = 1.0
+            if not raw_open and code in ADJ_FIX:
+                adj = ADJ_FIX[code]
         offer_adj = offer * adj if offer else None
         dm = {} if sp else (mrow(listed, demand38, -60, 0) or {})
         sector = None if pd.isna(row["sector"]) else str(row["sector"])
@@ -1458,7 +1575,7 @@ def main():
             "open": (m38 or {}).get("open") or round(bars[0][1] / adj),
             "firstClose": first_close(bars, m38, adj),
             "openAdj": bars[0][1], "price": price, "asOf": bars[-1][0],
-            "adjSrc": "spac" if sp else ("38" if (m38 or {}).get("open") else "none"),
+            "adjSrc": "spac" if sp else ("KRX" if (m38 or {}).get("_krx") else "38" if (m38 or {}).get("open") else ("수작업" if code in ADJ_FIX else "none")),
             "retVsOpen": pct(price, bars[0][1]), "retVsOffer": pct(price, offer_adj),
             "openVsOffer": (pct((m38 or {}).get("open") or bars[0][1], offer) if adj == 1      # 조정 3% 미만: 화면의 시초가 그대로
                             else pct(bars[0][1], offer_adj)),
@@ -1479,7 +1596,7 @@ def main():
         if (i + 1) % 25 == 0:
             log(f"  … {i + 1}/{len(listings)}")
 
-    log(f"[시세] 최근분만 갱신 {n_fetch['recent']}개, 전체 새로 받음 {n_fetch['full']}개")
+    log(f"[시세] KRX {n_fetch['krx']}개 · 네이버 최근분 {n_fetch['recent']}개 · 네이버 전체 {n_fetch['full']}개")
 
     # ---- 확률 모델
     log(f"[모델] 표본 종목 {len(universe)}개로 학습")
@@ -1656,11 +1773,24 @@ def main():
         fetched = det.get("marketFetched")
         stale = not fetched or (today - date.fromisoformat(fetched)).days >= 7
         if (today - date.fromisoformat(it["listed"])).days <= HEAVY_DAYS or stale or not det.get("market"):
-            fm = fetch_market(it["code"])
+            fm = fetch_market(PRICE_CODE.get(it["code"], it["code"]))
             if fm:
                 det["market"], det["marketAt"] = fm, None      # 새로 받았으면 주식수 다시 계산
                 det["marketFetched"] = today.isoformat()
             det.setdefault("market", {})
+        if KRX_ON:                                     # 시총·52주 최고/최저는 거래소 자료로(나머지 PER·PBR 등은 그대로)
+            pc_ = PRICE_CODE.get(it["code"], it["code"])
+            lt_ = krx.latest(pc_)
+            if lt_ and not it.get("delisted"):
+                mk = dict(det.get("market") or {})
+                cap = lt_[7]
+                if cap:
+                    jo, ek = divmod(round(cap / 1e8), 10000)
+                    mk["시총"] = (f"{jo}조 {ek:,}억" if ek else f"{jo}조") if jo else f"{ek:,}억"
+                yr = [b for b in krx.adjusted(pc_, (date.fromisoformat(lt_[0]) - timedelta(days=365)).isoformat())]
+                if yr:
+                    mk["52주 최고"], mk["52주 최저"] = f"{max(b[2] for b in yr):,}", f"{min(b[3] for b in yr):,}"
+                det["market"] = mk
         if dt and mins() < LIGHT_UNTIL_MIN:   # 2015년 이후 전 종목 증권신고서(PER·Peer group·공모할인율). 최근 상장부터
             try:
                 heavy = mins() < DOC_UNTIL_MIN
@@ -1744,8 +1874,7 @@ def main():
             det["parseVer"] = 0
         it["totalShares"] = det.get("totalShares")
         it["techGrades"] = det.get("techGrades") or (recent_off.get(pipelib.norm(it["name"])) or {}).get("techGrades") or None
-        if isinstance(it["techGrades"], dict) and "&cr" in str(it["techGrades"].get("ev")):
-            it["techGrades"] = {**it["techGrades"], "ev": re.sub(r"\s*&cr;?\s*", " ", it["techGrades"]["ev"]).strip()}
+        it["techGrades"] = clean_tech_ev(it["techGrades"])
         if it.get("track") in ("일반", "이익미실현(테슬라)"):
             it["techGrades"] = None                        # 기술평가 특례가 아니면 신고서의 다른 '등급' 문장(창투사 평가 등)은 쓰지 않음
         it["offerShares"] = det.get("shares")
@@ -1768,16 +1897,18 @@ def main():
         it["uwFee"] = det.get("uwFee")
         fee_base = det.get("amount") or it.get("offerAmount")       # 인수대가와 같은 기준(주요정보 금액)으로 나눈다
         it["_feeBase"] = det.get("amount")                          # quality_pass 에서 확정 공모금액 기준으로 환산할 때 씀(저장 안 됨)
+        it["_uwDet"] = [(r.get("amt"), r.get("fee")) for r in (det.get("uwDetail") or []) if r.get("amt") and r.get("fee")]   # 인수인별 인수금액·수수료(저장 안 됨)
         it["uwFeeRate"] = det.get("uwFeeRate") or (round(det["uwFee"] / fee_base * 100, 2)
                                                    if det.get("uwFee") and fee_base else None)
         it["uwFeeRateDoc"] = det.get("uwFeeRateDoc")
         it["uwPerfFee"] = det.get("uwPerfFeeDoc")
         it["perfFeeRate"] = det.get("perfFeeRate")
         it["uwFeeAmtDoc"] = det.get("uwFeeAmtDoc")
+        it["_uwFinal"] = det.get("uwFeeAmtFinal")                   # 인수대가 표 합계가 확정 공모가 기준인지(저장 안 됨)
         if not it["uwFee"] and not it["uwFeeAmtDoc"] and it["uwFeeRateDoc"] and it.get("offerAmount"):
             it["uwFee"] = round(it["offerAmount"] * it["uwFeeRateDoc"] / 100)   # 금액이 표에 없으면 공모금액 × 수수료율
         it["uwMethod"] = det.get("uwMethod")
-        it["underwriters"] = det.get("underwriters") or split_uw(it.get("uw38")) or None   # 신고서에 없으면 38 주관사
+        it["underwriters"] = norm_uw_list(det.get("underwriters") or split_uw(it.get("uw38")))   # 신고서에 없으면 38 주관사(이름 표기 통일)
         it["putback"] = det.get("putback")
         if v.get("appliedMult") and fair and it.get("offer") and not it.get("spac"):
             it["impliedMult"] = round(v["appliedMult"] * it["offer"] / fair, 2)   # 확정공모가 기준 실제 배수
@@ -1866,6 +1997,16 @@ def main():
             add_products(pipe, inv_df)
         except Exception as e:
             log(f"[주요제품] 실패: {e}")
+        for sec_ in ("review", "approved", "offering"):
+            for r_ in pipe.get(sec_) or []:
+                if isinstance(r_, dict) and r_.get("underwriters"):
+                    r_["underwriters"] = norm_uw_list(r_["underwriters"])
+                if isinstance(r_, dict) and r_.get("techGrades"):
+                    r_["techGrades"] = clean_tech_ev(r_["techGrades"])
+                    ev_ = (r_["techGrades"] or {}).get("ev") if isinstance(r_["techGrades"], dict) else None
+                    te_ = str(r_.get("trackEvidence") or "")
+                    if ev_ and has_tech_eval(r_.get("track")) and not re.search(r"등급|평가|특례", te_):
+                        r_["trackEvidence"] = ev_           # 트랙 근거가 엉뚱한 문장(유예기간 요건 등)이면 등급 문장으로
         (DATA / "pipeline.json").write_text(json.dumps(pipe, ensure_ascii=False, separators=(",", ":")), "utf-8")
         try:                                        # 공모 진행 회사의 트랙·등급 보관(상장 직후 KIND 목록 반영 전까지 사용)
             mp_ = DATA / "offer_memory.json"
@@ -1950,6 +2091,7 @@ def save(items, model_meta, missing, dart_on):
     items.sort(key=lambda x: x["listed"], reverse=True)
     out = {"updated": datetime.now(KST).strftime("%Y-%m-%d %H:%M"), "count": len(items),
            "dart": dart_on, "ai": bool(CLAUDE_KEY), "model": model_meta, "items": items}
+    out["priceSrc"] = "KRX" if KRX_ON else "naver"
     (DATA / "ipos.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), "utf-8")
     with open(DATA / "missing_offer.csv", "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
