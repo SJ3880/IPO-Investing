@@ -19,6 +19,8 @@ jobs:
     timeout-minutes: 110
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: main            # 대기열에서 기다린 동안 올라온 커밋(원문 대조 결과 등)까지 받은 최신본으로 시작
 
       - uses: actions/setup-python@v6
         with:

@@ -187,6 +187,10 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print)
             if row.get("market") == "코넥스":
                 skipped.append({"name": name, "filed": iso(filed), "why": "코넥스로 판별"})
                 continue
+            if not row.get("band"):                      # 38·KIND 일정에 희망가가 없으면 신고서의 희망밴드(이노보테라퓨틱스: 38 목록에서 빠져 밴드가 비었음)
+                bdoc = (row.get("valuation") or {}).get("bandDoc")
+                if bdoc and len(bdoc) == 2 and bdoc[0] and bdoc[1] and 100 <= bdoc[0] <= bdoc[1]:
+                    row["band"] = list(bdoc)
             sh, bd = row.get("shares"), row.get("band")
             if sh and row["offer"]:                      # 공모금액 = 공모주식수 × 확정 공모가(38 금액은 희망가 하단 그대로인 경우가 있음)
                 row["amount"], row["amountHi"] = int(sh * row["offer"]), None
