@@ -372,6 +372,42 @@ def add_products(pipe, inv_df, limit=250):
     log(f"[주요제품] 새로 읽음 {n_new}개 · 보관 {len(cache)}개")
 
 
+def fill_result_dates(pipe, limit=80):
+    """KIND 목록에 결정일이 비어 있는 심사 결과(철회·미승인 등)는 예비심사 상세의 '심사결과'
+    (예: '심사철회 (2025년 06월 17일)')에서 날짜를 읽어 채운다. 읽은 값은 data/kind_corp.json 에 보관."""
+    cp = DATA / "kind_corp.json"
+    try:
+        cache = json.loads(cp.read_text("utf-8")) if cp.exists() else {}
+    except Exception:
+        cache = {}
+    rows = [x for s in ("withdrawn", "approved", "review") for x in pipe.get(s, [])
+            if isinstance(x, dict) and not x.get("resultDate") and x.get("kindCode")
+            and x.get("result") and x.get("result") != "청구서 접수"]
+    n_new, filled = 0, []
+    for x in rows:
+        kc = x["kindCode"]
+        c = cache.get(kc) or {}
+        if "resultText" not in c and n_new < limit and mins() < 88:
+            try:
+                d = kindlib.corp_detail(kc)
+                c = cache[kc] = {**c, "resultText": d.get("심사결과") or "", "name": c.get("name") or d.get("회사명") or x.get("name"),
+                                 "at": date.today().isoformat()}
+                n_new += 1
+                time.sleep(0.3)
+            except Exception as e:
+                log(f"  - {x.get('name')} 심사결과 상세 실패: {e}")
+                continue
+        m = re.search(r"(\d{4})\s*[년.-]\s*(\d{1,2})\s*[월.-]\s*(\d{1,2})", c.get("resultText") or "")
+        if m:
+            x["resultDate"] = f"{int(m.group(1)):04d}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
+            x["resultDateSrc"] = "KIND 상세"
+            filled.append(x.get("name"))
+    for s in ("withdrawn", "approved"):
+        (pipe.get(s) or []).sort(key=lambda x: x.get("resultDate") or "", reverse=True)
+    cp.write_text(json.dumps(cache, ensure_ascii=False, indent=0), "utf-8")
+    log(f"[심사결과일] 비어 있던 {len(rows)}건 중 {len(filled)}건 채움(새로 읽음 {n_new}): {filled[:10]}")
+
+
 def fixed_fee(it, oa, rate):
     """'인수금액의 X%와 Y원 중 큰 금액' 같은 정액(최저) 수수료: 신고서 금액이 1천만원 단위로 딱 떨어지고,
     공모금액×수수료율보다 크며(15% 이내), 희망밴드 기준 공모금액×수수료율로도 설명되지 않으면 그 금액이 맞다."""
@@ -1997,6 +2033,10 @@ def main():
             add_products(pipe, inv_df)
         except Exception as e:
             log(f"[주요제품] 실패: {e}")
+        try:                                        # 결정일이 빈 철회·미승인 건은 KIND 상세에서 날짜 확인
+            fill_result_dates(pipe)
+        except Exception as e:
+            log(f"[심사결과일] 실패: {e}")
         for sec_ in ("review", "approved", "offering"):
             for r_ in pipe.get(sec_) or []:
                 if isinstance(r_, dict) and r_.get("underwriters"):
