@@ -551,7 +551,8 @@ const TABS = {
       {k:'name', t:'회사', l:1, r: x => nm(x, (x.delisted ? '<span class="chip" style="background:#d9534f;color:#fff;border-color:#d9534f" title="상장 뒤 상장폐지된 회사 · 주가 칸은 비어 있어요">상장폐지</span>' : '') + trackChip(x.track, x.techGrades) + (x.listType && !x.spac && /이전|합병/.test(x.listType) ? `<span class="chip">${esc(x.listType)}</span>` : ''))},
       {k:'product', t:'주요제품', l:1, r: x => prod(x)},
       {k:'market', t:'시장', l:1},
-      {k:'uwMain', t:'주관사', l:1, r: x => esc(uwS(x.underwriters && x.underwriters.length ? x.underwriters : x.uw38) || '–')},
+      {k:'uwMain', t:'주관사', l:1, r: x => esc(uwS(x.uwLead && x.uwLead.length ? x.uwLead : x.underwriters && x.underwriters.length ? x.underwriters : x.uw38) || '–')},
+      {k:'uwSynT', t:'인수단', l:1, r: x => esc(uwS(x.uwSyn) || '–')},
       {k:'listed', t:'상장일', l:1, r: x => `${yd(x.listed)}<div class="mu" style="font-size:12px">D+${x.days}</div>`},
       {k:'techG', t:'기술평가', r: x => techCell(x)},
       {k:'offer', t:'공모가', r: x => x.offer ? fmt(x.offer) + (x.spac ? '<div class="mu" style="font-size:12px">합병 기준가</div>' : '') : '–'},
@@ -1064,7 +1065,7 @@ async function openDetail(code){
     s('합병 기준 시총', eok(r.marcapAtOffer)) + s('현재 시총', eok(r.marcapNum)) + s('상장일 유통가능', r.floatAtListing != null ? r.floatAtListing.toFixed(1) + '%' : '–') +
     s('20일 평균 거래대금', eok(r.tradeValue20)) + s('상장 후 거래일', fmt(r.tradingDays) + '일');
   else $('#dOffer').innerHTML =
-    s('주관사', esc(uw)) + s('공모주식수', (r.offerShares || d.shares) ? fmt(r.offerShares || d.shares) + '주' : '–') + s('공모금액', eok(r.offerAmount || (r.offer && d.shares ? r.offer * d.shares : d.amount))) +
+    s('주관사', esc(r.uwLead && r.uwLead.length ? r.uwLead.join(', ') : uw)) + s('인수단', esc(r.uwSyn && r.uwSyn.length ? r.uwSyn.join(', ') : '–')) + s('공모주식수', (r.offerShares || d.shares) ? fmt(r.offerShares || d.shares) + '주' : '–') + s('공모금액', eok(r.offerAmount || (r.offer && d.shares ? r.offer * d.shares : d.amount))) +
     s('기관경쟁률', r.instComp != null ? fmt(r.instComp) + ':1' : '–') + s('의무보유확약', r.commit != null ? r.commit + '%' : '–') +
     s('구주매출 비중', d.oldShareRatio != null ? d.oldShareRatio + '%' : '–') +
     s('희망 밴드', r.band ? fmt(r.band[0]) + '~' + fmt(r.band[1]) : '–') + s('공모가 결정', esc(r.bandPos || '–')) +
@@ -1164,7 +1165,12 @@ function setSize(z){
   $('#sizeSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.z === z)); store.set('tsize', z);
 }
 $('#sizeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setSize(b.dataset.z); });
-let WIDTHS = store.get('colw2', {}), RESIZED = 0;
+let WIDTHS = store.get('colw3', null), RESIZED = 0;
+if (!WIDTHS) {                                    // '인수단' 열이 생겨 상장완료 표의 5번째 열부터 한 칸씩 밀림
+  WIDTHS = store.get('colw2', {});
+  if (WIDTHS.listed) WIDTHS.listed = Object.fromEntries(Object.entries(WIDTHS.listed).map(([i, w]) => [+i >= 4 ? +i + 1 : +i, w]));
+  store.set('colw3', WIDTHS);
+}
 function applyWidths(){
   let st = document.getElementById('colW'); if (!st) { st = document.createElement('style'); st.id = 'colW'; document.head.appendChild(st); }
   st.textContent = Object.entries(WIDTHS[VIEW] || {}).map(([i, px]) => {
@@ -1178,13 +1184,13 @@ function startResize(h, x0, isTouch){
   const X = ev => isTouch ? ev.touches[0].clientX : ev.clientX;
   const mv = ev => { if (isTouch) ev.preventDefault(); (WIDTHS[VIEW] = WIDTHS[VIEW] || {})[i] = Math.max(40, Math.round(w0 + X(ev) - x0)); applyWidths(); };
   const up = () => { document.removeEventListener(isTouch ? 'touchmove' : 'mousemove', mv); document.removeEventListener(isTouch ? 'touchend' : 'mouseup', up);
-    h.classList.remove('on'); document.body.style.cursor = ''; store.set('colw2', WIDTHS); RESIZED = Date.now(); };
+    h.classList.remove('on'); document.body.style.cursor = ''; store.set('colw3', WIDTHS); RESIZED = Date.now(); };
   document.addEventListener(isTouch ? 'touchmove' : 'mousemove', mv, { passive: false });
   document.addEventListener(isTouch ? 'touchend' : 'mouseup', up);
 }
 $('#head').addEventListener('mousedown', e => { const h = e.target.closest('.rz'); if (!h) return; e.preventDefault(); startResize(h, e.clientX, false); });
 $('#head').addEventListener('touchstart', e => { const h = e.target.closest('.rz'); if (!h) return; startResize(h, e.touches[0].clientX, true); }, { passive: true });
-$('#resetW').addEventListener('click', () => { delete WIDTHS[VIEW]; store.set('colw2', WIDTHS); applyWidths(); });
+$('#resetW').addEventListener('click', () => { delete WIDTHS[VIEW]; store.set('colw3', WIDTHS); applyWidths(); });
 setTheme(store.get('theme', 'auto')); setSize(store.get('tsize', 'm'));
 
 /* ---------- 비교회사 툴팁 ---------- */
@@ -1290,7 +1296,7 @@ const XSHEETS = [
     ['현재가(원)', x => XN(x.price), F.int, 10], ['공모가 대비', x => XP(x.retVsOffer), F.pct, 10], ['고점 대비', x => XP(x.fromPeak), F.pct, 10],
     ['현재 시총(억원)', x => XE(x.marcapNum), F.eok, 12],
     ['기관경쟁률', x => XN(x.instComp), F.ratio, 12], ['의무보유확약(%)', x => XP(x.commit), F.pct, 11],
-    ['주관사', x => uwS(x.underwriters && x.underwriters.length ? x.underwriters : x.uw38) || null, null, 16], ['인수수수료율(성과 제외)', x => XP(x.feeRate), F.pct2, 13],
+    ['주관사', x => uwS(x.uwLead && x.uwLead.length ? x.uwLead : x.underwriters && x.underwriters.length ? x.underwriters : x.uw38) || null, null, 16], ['인수단', x => uwS(x.uwSyn) || null, null, 16], ['인수수수료율(성과 제외)', x => XP(x.feeRate), F.pct2, 13],
     ['인수수수료(억원)', x => XE(x.uwFeeAmtDoc || x.uwFee), F.dec, 12], ['성과수수료(한도)', x => XP(x.perfFeeRate), F.pct2, 12],
     ['증권신고서', x => dartLink(x.rcpNo), null, 9],
   ]},
@@ -1374,7 +1380,8 @@ Promise.all([
     x.techG = gradeKey(x.techGrades);
     x.newRatio = x.spac || x.oldShareRatio == null ? null : 100 - x.oldShareRatio;   // 신고서 '인수수수료' 표의 수수료율 우선
     x.bandHi = x.band ? x.band[1] : null;
-    x.uwMain = uwText(x) || null;
+    x.uwMain = (x.uwLead && x.uwLead.length ? x.uwLead.join(', ') : uwText(x)) || null;   // 주관사(대표·공동)
+    x.uwSynT = x.uwSyn && x.uwSyn.length ? x.uwSyn.join(', ') : null;                     // 인수단(인수회사만)
   });
   $('#meta').textContent = d.updated ? `마지막 업데이트 ${p.updated || d.updated} (KST)` : '아직 데이터가 없습니다.';
   $('#n-review').textContent = (PIPE.review || []).length; $('#n-approved').textContent = (PIPE.approved || []).filter(x => !x.after).length;

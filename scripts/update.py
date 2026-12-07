@@ -616,6 +616,17 @@ def norm_uw_list(lst):
     return out or None
 
 
+def split_roles(detail, names):
+    """신고서 인수인정보의 구분(대표·공동·인수)으로 주관사와 인수단(인수회사만)을 나눈다.
+    구분 정보가 없으면 전부 주관사로 본다(38커뮤니케이션 주관사 표기 등)."""
+    rows = [(norm_uw_name(r.get("n")), str(r.get("role") or "")) for r in (detail or []) if r.get("n")]
+    if not rows:
+        return names, None
+    lead = norm_uw_list([n for n, r in rows if "인수" not in r]) or []
+    syn = [n for n in (norm_uw_list([n for n, r in rows if "인수" in r]) or []) if n not in lead]
+    return (lead or names), (syn or None)
+
+
 def clean_tech_ev(tg):
     """기술평가 등급 근거 문장 다듬기: 표 구분자('| '), '&cr', 앞에 붙은 소제목('가. … 관련 기업 위험'),
        앞쪽의 거래소 규정 설명('동 상장규정에 따라 … 하고 있으며,')을 떼고 회사 자신의 결과 문장만 남김"""
@@ -1945,6 +1956,7 @@ def main():
             it["uwFee"] = round(it["offerAmount"] * it["uwFeeRateDoc"] / 100)   # 금액이 표에 없으면 공모금액 × 수수료율
         it["uwMethod"] = det.get("uwMethod")
         it["underwriters"] = norm_uw_list(det.get("underwriters") or split_uw(it.get("uw38")))   # 신고서에 없으면 38 주관사(이름 표기 통일)
+        it["uwLead"], it["uwSyn"] = split_roles(det.get("uwDetail"), it["underwriters"])   # 주관사(대표·공동) / 인수단(인수회사)
         it["putback"] = det.get("putback")
         if v.get("appliedMult") and fair and it.get("offer") and not it.get("spac"):
             it["impliedMult"] = round(v["appliedMult"] * it["offer"] / fair, 2)   # 확정공모가 기준 실제 배수
