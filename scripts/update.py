@@ -508,6 +508,14 @@ def quality_pass(items, log=print):
                 it["uwFeeRateDoc"] = rd = None
                 it["uwFeeRate"] = round(r_det, 2)
         amt_doc = it.get("uwFeeAmtDoc")
+        if uw_final and amt_doc and oa and rd and ud and not (0.6 <= rd / (amt_doc / oa * 100) <= 1.67):
+            # 확정 합계 비율이 인수인별 표 전체 비율(모든 인수인 합계 ÷ 인수금액 합계)과 10% 안에서 맞으면 합계는 온전한 값 →
+            # 동떨어진 쪽은 신고서 수수료율(다른 숫자를 읽음) (파라택시스코리아 10.0% vs 표 5.1%·확정 5.1%, 이루다 5.0% vs 2.7%·2.5%)
+            ua, uf = sum(a for a, _ in ud), sum(f for _, f in ud)
+            r_det = uf / ua * 100 if ua else 0
+            if 0.5 <= r_det <= 10 and abs(amt_doc / oa * 100 / r_det - 1) <= 0.1:
+                fx(it, "수수료율(신고서, 인수인별 표·확정 합계와 다름)", rd, None)
+                it["uwFeeRateDoc"] = rd = None
         if uw_final and amt_doc and oa and rd and amt_doc % 10_000_000 and amt_doc / oa * 100 < rd * 0.6:
             # 확정 합계가 신고서 수수료율로 본 금액의 60%도 안 됨(정액 아님) → 표의 한 줄(인수인 1곳)만 읽은 것
             # (필에너지: 8.4억 = 미래에셋 35% 몫, 수수료율 2.5% × 956억 ≈ 24억) → 확정 합계로 쓰지 않고 예전 방식으로
