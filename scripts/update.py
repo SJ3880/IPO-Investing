@@ -1139,6 +1139,10 @@ def krx_listing_shares(it):
         return None
     if rows and rows[0][0] == it.get("listed") and len(rows[0]) > 8 and rows[0][8]:
         return int(rows[0][8])
+    if it.get("spac"):                       # 존속합병: 스팩 코드가 그대로라 첫 줄은 스팩 상장일 → 합병 첫날 줄
+        r = next((x for x in rows if x[0] == it.get("listed")), None)
+        if r and len(r) > 8 and r[8]:
+            return int(r[8])
     return None
 
 
@@ -1969,6 +1973,12 @@ def main():
         det["fundUse"], det["fundChk"] = dartlib.fund_fix(det.get("fundUseRaw"), det.get("amount"), det.get("oldShareRatio"))
         fd = det.get("fundDoc") or {}
         oa = dartlib.doc_offer_amount(fd, det.get("oldShareRatio"))
+        orr = det.get("oldShareRatio") or 0
+        if (oa and det.get("shares") and it.get("offer") and orr >= 10
+                and abs(oa / (det["shares"] * it["offer"]) - (1 - orr / 100)) < 0.02):
+            # 원문 총액이 신주 몫만(공모주식수 × 공모가 × (1 − 구주매출 비중))인 문서 → 쓰지 않고 공모주식수 × 공모가
+            # (우리손에프앤지: 원문 201억 = 1,821만주 × 2,210원 × 50%, 확정 인수대가 12.07억 = 402억 × 3.0%)
+            oa = None
         if oa and not it.get("spac"):
             it["offerAmount"] = oa                                # 원문(확정공모가 기준) 공모금액이 가장 정확
             if it.get("offer"):
@@ -2032,7 +2042,11 @@ def main():
             it["totalShares"] = ts
             it["totalSharesSrc"] = "KRX 상장일 상장주식수"
         if it.get("offer"):                                 # 공모 시총 = 상장 당시 주식수 × 공모가(없으면 지금 주식수 × 수정 공모가)
+            # 스팩합병: 합병 첫날 거래소 상장주식수 × 기준가(합병가액·스팩 2,000원) = 합병 기준 시총.
+            # 지금 주식수를 쓰면 합병 뒤 유상증자·전환 물량까지 들어가 부풀려짐(디와이디 2조)
+            k_sp = krx_listing_shares(it) if it.get("spac") else None
             it["marcapAtOffer"] = round(ts * it["offer"]) if ts and not it.get("spac") else (
+                round(k_sp * it["offer"]) if k_sp else
                 round(so * (it.get("offerAdj") or it["offer"])) if so else None)
         fin = det.get("fin") or {}
         it["opLoss"] = fin.get("op") is not None and fin["op"] < 0
