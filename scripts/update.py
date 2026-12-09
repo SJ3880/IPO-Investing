@@ -508,6 +508,14 @@ def quality_pass(items, log=print):
                 it["uwFeeRateDoc"] = rd = None
                 it["uwFeeRate"] = round(r_det, 2)
         amt_doc = it.get("uwFeeAmtDoc")
+        if rd and ud and amt_doc and oa and not amt_doc % 10_000_000 and rd * oa / 100 < amt_doc * 0.2:
+            # 정액(최저) 수수료라도 신고서 수수료율로 본 금액이 정액의 1/5도 안 되면 그 수수료율은 다른 숫자를 읽은 것
+            # (하나에어로 0.4% × 251억 = 1억 vs 인수인별 표·신고서 정액 8.5억). 보통 최저 수수료는 수수료율 금액의 2~4배 이내
+            ua, uf = sum(a for a, _ in ud), sum(f for _, f in ud)
+            if uf and abs(amt_doc / uf - 1) <= 0.02:
+                fx(it, "수수료율(신고서, 정액 수수료와 동떨어짐)", rd, None)
+                it["uwFeeRateDoc"] = rd = None
+                it["uwFeeRate"] = round(amt_doc / oa * 100, 2)
         if uw_final and amt_doc and oa and rd and ud and not (0.6 <= rd / (amt_doc / oa * 100) <= 1.67):
             # 확정 합계 비율이 인수인별 표 전체 비율(모든 인수인 합계 ÷ 인수금액 합계)과 10% 안에서 맞으면 합계는 온전한 값 →
             # 동떨어진 쪽은 신고서 수수료율(다른 숫자를 읽음) (파라택시스코리아 10.0% vs 표 5.1%·확정 5.1%, 이루다 5.0% vs 2.7%·2.5%)
@@ -1123,6 +1131,17 @@ def sane_total(ts, shares):
     return ts
 
 
+def krx_listing_shares(it):
+    """거래소(KRX) 일별 원자료(data/krx/raw)의 상장일 상장주식수. 첫 줄이 상장일이 아니면(이전 상장 등) None"""
+    try:
+        rows = json.loads((DATA / "krx" / "raw" / f"{it['code']}.json").read_text("utf-8"))
+    except Exception:
+        return None
+    if rows and rows[0][0] == it.get("listed") and len(rows[0]) > 8 and rows[0][8]:
+        return int(rows[0][8])
+    return None
+
+
 def first_close(bars, m38, adj):
     """상장일 종가(원래 가격). 시세가 배당 등으로 수정되지 않았으면(첫날 시가가 38 시가와 같음) 거래소 시세를,
     수정된 시세면 38의 종가를 쓴다. 첫날 수익률도 이 값으로 계산해 표의 종가·수익률이 서로 맞게 한다.
@@ -1575,6 +1594,15 @@ def main():
             # 처음 본 첫날 시가(openRef)와 지금 시가의 비율만큼 adj도 바꿔야 공모가(기준가) 대비 수익률이 맞는다(핑거스토리 무상증자).
             o_now = next((b[1] for b in bars if b[0] >= sp["mergeDate"]), None)
             c_ = spac_cache.get(code)
+            # 거래소 원자료(수정 전)에 합병 첫날 시가가 있으면 그 비율이 정확한 수정 비율: 기준가(스팩 2,000원·합병가액)는
+            # 합병 첫날의 실제 주가 단위라서, 그 뒤 병합·분할·무상증자 배수만 곱하면 된다. (openRef는 KRX 시세로 바꾼 뒤
+            # 이미 수정된 시가로 처음 기록된 종목이 많아 adj가 1로 남음 → 컴투스엔 시초가 수익률 2,487%처럼 부풀려짐)
+            kr_md = (krx.raw_bars(PRICE_CODE.get(code, code), bars[0][0])[:1]
+                     if KRX_ON and not manual.get(code) else [])
+            if kr_md and kr_md[0][0] == bars[0][0] and kr_md[0][1]:
+                adj_k = bars[0][1] / kr_md[0][1]
+                adj = 1.0 if abs(adj_k - 1) < 0.002 else adj_k
+                c_ = None                                            # openRef 보정은 건너뜀
             if o_now and c_ is not None:
                 if not c_.get("openRef"):
                     c_["openRef"] = o_now
@@ -1995,7 +2023,15 @@ def main():
             ts = round(so * (det.get("sharesAdj") or 1.0))
             it["totalShares"] = ts
             it["totalSharesSrc"] = "상장주식수"
-        if it.get("offer"):                                   # 공모 시총 = 상장 당시 주식수 × 공모가(없으면 지금 주식수 × 수정 공모가)
+        k_ts = krx_listing_shares(it) if not it.get("spac") else None
+        if k_ts and (not ts or k_ts > ts * 1.15):
+            # 거래소(KRX) 상장일 상장주식수가 신고서에서 읽은 값보다 15% 넘게 많으면 신고서 쪽이 보통주 일부(상환전환우선주 전환분 등
+            # 빠진 줄)를 읽은 것 — 신고서 보호예수 표의 지분율도 KRX 주식수 기준(파두: 읽은 값 2,935만 vs 남이현 577만주=12.02% → 4,805만,
+            # KRX 4,805만). 공모 시총·유통물량 주식수가 실제와 맞도록 KRX 값을 쓴다. 적은 쪽은 상장 뒤 상장분이 있을 수 있어 그대로 둠
+            ts = k_ts
+            it["totalShares"] = ts
+            it["totalSharesSrc"] = "KRX 상장일 상장주식수"
+        if it.get("offer"):                                 # 공모 시총 = 상장 당시 주식수 × 공모가(없으면 지금 주식수 × 수정 공모가)
             it["marcapAtOffer"] = round(ts * it["offer"]) if ts and not it.get("spac") else (
                 round(so * (it.get("offerAdj") or it["offer"])) if so else None)
         fin = det.get("fin") or {}
@@ -2093,12 +2129,12 @@ def main():
     mix_dbg = []
     for it in items:
         if it["code"] in no_doc and (it.get("offerShares") or it.get("peers") or it.get("uwFee")
-                                     or (it.get("totalShares") and it.get("totalSharesSrc") != "상장주식수")):
+                                     or (it.get("totalShares") and it.get("totalSharesSrc") not in ("상장주식수", "KRX 상장일 상장주식수"))):
             mix_dbg.append({"code": it["code"], "name": it["name"], "sameObj": no_doc[it["code"]] == id(it),
                             "vals": {k: it.get(k) for k in ("offerShares", "totalShares", "uwFee")}})
             manual = it.get("peerSrc") == "수작업(원문 확인)"   # 사람이 원문 보고 넣은 비교회사는 지우지 않음
             for k in DOC_KEYS:
-                if k == "totalShares" and it.get("totalSharesSrc") == "상장주식수":
+                if k == "totalShares" and it.get("totalSharesSrc") in ("상장주식수", "KRX 상장일 상장주식수"):
                     continue
                 if manual and k in ("peers", "valMethod", "valMult"):
                     continue
