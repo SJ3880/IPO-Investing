@@ -297,6 +297,7 @@ footer details{margin-bottom:12px}
       <input type="search" id="q" placeholder="회사명·업종·주관사 검색">
       <select id="mk"><option value="">시장 전체</option><option>코스닥</option><option>코스피</option></select>
       <select id="af"><option value="">승인 전체</option><option value="wait">승인 · 공모 대기</option><option value="after">승인 후 철회·만료</option></select>
+      <select id="wr" title="결과"><option value="">결과 전체</option></select>
       <select id="how"><option value="">상장방식 전체</option><option value="ipo">직상장(공모)</option><option value="spac">스팩합병</option></select>
       <select id="yr" title="연도"></select>
       <select id="mo" title="월"><option value="">월 전체</option><option value="01">1월</option><option value="02">2월</option><option value="03">3월</option><option value="04">4월</option><option value="05">5월</option><option value="06">6월</option><option value="07">7월</option><option value="08">8월</option><option value="09">9월</option><option value="10">10월</option><option value="11">11월</option><option value="12">12월</option></select>
@@ -602,6 +603,17 @@ const TABS = {
 const STAGE_ORDER = {'상장 대기': 0, '청약 중': 1, '청약 대기': 2, '수요예측 중': 3, '신고서 제출': 4};
 const offerDate = x => x.listDate || (x.sub || [])[0] || (x.demand || [])[0] || '9999';
 const offerOrder = (a, b) => ((STAGE_ORDER[a.stage] ?? 9) - (STAGE_ORDER[b.stage] ?? 9)) || offerDate(a).localeCompare(offerDate(b));
+// 철회·미승인 탭: 결과 종류 필터(건수 표시)
+function fillResultFilter(){
+  const cnt = {}; (PIPE.withdrawn || []).forEach(r => { const k = r.result || '–'; cnt[k] = (cnt[k] || 0) + 1; });
+  const order = ['심사 철회', '심사 미승인', '공모 철회', '상장 철회', '승인효력기간 만료'];
+  const keys = order.filter(k => cnt[k]).concat(Object.keys(cnt).filter(k => !order.includes(k)));
+  const all = (PIPE.withdrawn || []).length, wd = keys.filter(k => /철회/.test(k)).reduce((a, k) => a + cnt[k], 0);
+  const cur = $('#wr').value;
+  $('#wr').innerHTML = `<option value="">결과 전체 (${all})</option>` + (wd ? `<option value="*철회">철회 전체 (${wd})</option>` : '') +
+    keys.map(k => `<option value="${esc(k)}">${esc(k)} (${cnt[k]})</option>`).join('');
+  $('#wr').value = cur;
+}
 function rowsFor(v){
   const T = TABS[v];
   const q = $('#q').value.trim().toLowerCase(), mk = $('#mk').value, yr = $('#yr').value, tr = $('#track').value;
@@ -615,6 +627,8 @@ function rowsFor(v){
   const how = $('#how').value;
   if (how && v !== 'offering') rows = rows.filter(r => how === 'spac' ? r.spac : !r.spac);
   if (v === 'approved' && af) rows = rows.filter(r => af === 'after' ? r.after : !r.after);
+  const wr = $('#wr').value;
+  if (v === 'withdrawn' && wr) rows = rows.filter(r => wr === '*철회' ? /철회/.test(r.result || '') : (r.result || '') === wr);
   const mo = $('#mo').value;
   if (T.yr && yr) rows = rows.filter(r => { const d = dateOf(r) || ''; return yr === 'last12' ? (d && daysTo(d) >= -365) : d.startsWith(yr); });
   if (T.yr && mo) rows = rows.filter(r => (dateOf(r) || '').slice(5, 7) === mo);
@@ -647,6 +661,7 @@ function renderList(){
   $('#tabnote').textContent = (T.note && T.note()) || '';
   $('#track').style.display = T.track ? '' : 'none';
   $('#af').style.display = VIEW === 'approved' ? '' : 'none';
+  $('#wr').style.display = VIEW === 'withdrawn' ? '' : 'none';
   $('#how').style.display = VIEW === 'offering' ? 'none' : '';
   $('#yr').style.display = $('#mo').style.display = T.yr ? '' : 'none';
   $('#screenToggle').style.display = T.screen ? '' : 'none';
@@ -1222,7 +1237,7 @@ $('#body').addEventListener('click', e => {
   if (VIEW === 'listed') { $('#dUp').hidden = true; $('#dListed').hidden = false; openDetail(tr.dataset.id); }
   else if (VIEW === 'offering') openUp(tr.dataset.id);
 });
-['#q', '#mk', '#af', '#how', '#yr', '#mo', '#track', '#sOn', '#sMin', '#sMax', '#sDrop', '#sOffer', '#sRebound', '#sMa'].forEach(s => $(s).addEventListener('input', renderList));
+['#q', '#mk', '#af', '#wr', '#how', '#yr', '#mo', '#track', '#sOn', '#sMin', '#sMax', '#sDrop', '#sOffer', '#sRebound', '#sMa'].forEach(s => $(s).addEventListener('input', renderList));
 $('#calPrev').onclick = () => { CAL_M = new Date(CAL_M.getFullYear(), CAL_M.getMonth() - 1, 1); CAL_SEL = null; renderCal(); };
 $('#calNext').onclick = () => { CAL_M = new Date(CAL_M.getFullYear(), CAL_M.getMonth() + 1, 1); CAL_SEL = null; renderCal(); };
 $('#calToday').onclick = () => { CAL_M = null; CAL_SEL = null; renderCal(); };
@@ -1372,7 +1387,7 @@ Promise.all([
   fetch('data/ipos.json', { cache: 'no-cache' }).then(r => r.json()).catch(() => ({})),
   fetch('data/pipeline.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({})),
 ]).then(([d, p]) => {
-  META = d; PIPE = p || {}; (PIPE.offering || []).forEach(x => { x.valMult = x.valuation ? x.valuation.appliedMult : null; x.techG = gradeKey(x.techGrades); });
+  META = d; PIPE = p || {}; fillResultFilter(); (PIPE.offering || []).forEach(x => { x.valMult = x.valuation ? x.valuation.appliedMult : null; x.techG = gradeKey(x.techGrades); });
   DATA = (d.items || []).map(x => ({ ...x, market: x.market || '코스닥' }));
   DATA.forEach(x => {
     x.peerCount = (x.peers || []).length || null;
