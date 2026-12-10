@@ -92,13 +92,14 @@ def add_months(x, m):
 
 
 # ------------------------------------------------------------------ 메인
-def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print):
+def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print, withdrawn_fn=None):
     """
     listed_items : update.py 가 만든 상장완료 종목 목록
     pub_df       : KIND 공모기업 진행현황 (없으면 None)
     inv_df       : KIND 상장예비심사 (없으면 None)
     demand38     : 38 수요예측 결과 행
     enrich(name, filed) → dict : DART에서 공모구조·유통비율·트랙 등 (선택)
+    withdrawn_fn(name, after) → 'YYYY-MM-DD' : DART 철회신고서 날짜(신고서 뒤에 냈을 때만, 선택)
     """
     listed_by = {}
     for it in listed_items:
@@ -115,6 +116,7 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print)
 
     # ---------- 공모 진행
     offering, filed_names, skipped = [], {}, []
+    wd_offer = []                                   # 신고서 낸 뒤 철회신고서를 낸 회사(KIND 반영 전에도 공모 진행에서 뺌)
     if pub_df is not None and len(pub_df):
         for _, r in pub_df.iterrows():
             name = str(r.get("회사명") or "").strip()
@@ -187,6 +189,17 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print)
             if row.get("market") == "코넥스":
                 skipped.append({"name": name, "filed": iso(filed), "why": "코넥스로 판별"})
                 continue
+            if withdrawn_fn:
+                try:
+                    wdt = withdrawn_fn(name, filed or ds or ss)
+                except Exception as e:
+                    wdt = None
+                    log(f"  - {name} 철회신고서 확인 실패: {e}")
+                if wdt:
+                    log(f"  - {name}: 철회신고서({wdt}) → 공모 진행에서 빼고 철회 탭으로")
+                    skipped.append({"name": name, "filed": iso(filed), "why": f"철회신고서 {wdt}"})
+                    wd_offer.append({"name": name, "date": wdt, "row": row})
+                    continue
             if not row.get("band"):                      # 38·KIND 일정에 희망가가 없으면 신고서의 희망밴드(이노보테라퓨틱스: 38 목록에서 빠져 밴드가 비었음)
                 bdoc = (row.get("valuation") or {}).get("bandDoc")
                 if bdoc and len(bdoc) == 2 and bdoc[0] and bdoc[1] and 100 <= bdoc[0] <= bdoc[1]:
@@ -292,6 +305,31 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print)
     for x in review:
         if med_review and x["applied"]:
             x["expected"] = iso(d(x["applied"]) + timedelta(days=med_review))
+    # DART 철회신고서로 확인한 공모 철회(KIND 예비심사 결과가 아직 '심사 승인'이어도)
+    if withdrawn_fn:
+        for x in list(approved):
+            if x.get("after") or not x.get("resultDate"):
+                continue
+            try:
+                wdt = withdrawn_fn(x["name"], d(x["resultDate"]))
+            except Exception:
+                wdt = None
+            if wdt:
+                approved.remove(x)
+                wd_offer.append({"name": x["name"], "date": wdt, "row": {}})
+    have = {norm(x["name"]) for x in withdrawn if x.get("result") and "공모" in x["result"]}
+    for w in wd_offer:
+        if norm(w["name"]) in have:
+            continue                                # KIND 에도 이미 공모 철회로 올라옴
+        base = next((x for x in inv_rows if norm(x["name"]) == norm(w["name"]) and x["result"] in ("심사 승인", "상장 승인")), {})
+        r0 = w["row"]
+        row = {"name": w["name"], "applied": base.get("applied"), "resultDate": w["date"], "result": "공모 철회",
+               "market": base.get("market") or r0.get("market"), "listType": base.get("listType") or "신규상장",
+               "sector": base.get("sector"), "uw": base.get("uw") or r0.get("uw"), "kindCode": base.get("kindCode"),
+               "stage": "withdrawn", "spac": False, "src": "DART 철회신고서"}
+        withdrawn.append(row)
+        approved.append({**row, "after": True})
+        have.add(norm(w["name"]))
     review.sort(key=lambda x: x["applied"] or "", reverse=True)
     approved.sort(key=lambda x: x["resultDate"] or "", reverse=True)
     approved.sort(key=lambda x: bool(x.get("after")))      # 대기 중인 회사가 위, 승인 후 철회는 아래

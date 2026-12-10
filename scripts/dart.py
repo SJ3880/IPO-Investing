@@ -362,8 +362,29 @@ class Dart:
                 end = bgn - timedelta(days=1)
             self._offer = [r for r in rows if "증권신고서(지분증권)" in r["report_nm"] or
                            ("투자설명서" in r["report_nm"] and "채무" not in r["report_nm"])]
-            self.log(f"[DART] 최근 공모 신고서 {len(self._offer)}건")
+            self._withdraw = [r for r in rows if "철회신고서" in r["report_nm"]]   # 증권신고서 철회(공모 철회)
+            self.log(f"[DART] 최근 공모 신고서 {len(self._offer)}건 · 철회신고서 {len(self._withdraw)}건")
         return self._offer
+
+    def find_withdrawal(self, name, after=None):
+        """공모 진행 중 철회: 같은 회사(고유번호)의 증권신고서·투자설명서보다 뒤에 낸 '철회신고서'가 있으면 → 'YYYY-MM-DD'
+        (이노보테라퓨틱스: 수요예측 뒤 철회했지만 KIND 공모 일정·예비심사 결과에는 한동안 그대로 남아 있었음)"""
+        self.offer_filings()
+        def nm(x):
+            return re.sub(r"[\s\.\-·]|\(주\)|㈜|주식회사", "", x or "").lower()
+        k = nm(name)
+        a = after.strftime("%Y%m%d") if after else ""
+        wd = [r for r in getattr(self, "_withdraw", None) or [] if nm(r.get("corp_name")) == k and r.get("rcept_dt", "") >= a]
+        if not wd:
+            return None
+        w = max(wd, key=lambda r: r["rcept_no"])
+        offers = [r for r in self._offer if r.get("corp_code") == w.get("corp_code")]
+        if not offers:                                   # 지분증권 신고서가 없는 회사의 철회(채무증권 등)는 보지 않음
+            return None
+        if max(r["rcept_no"] for r in offers) > w["rcept_no"]:
+            return None                                  # 철회 뒤 다시 신고서를 냄 → 진행 중
+        t = w["rcept_dt"]
+        return f"{t[:4]}-{t[4:6]}-{t[6:8]}"
 
     def find_offer(self, name, after=None):
         """이름으로 최근 공모 신고서 찾기 → (고유번호, 신고서). 투자설명서(최종) 우선"""

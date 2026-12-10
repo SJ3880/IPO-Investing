@@ -2093,7 +2093,8 @@ def main():
         log(f"[38 공모일정] 실패: {e}")
         sched = None
     try:
-        pipe = pipelib.build(today, items, merge_schedule(sched, pub_df), inv_df, demand38, enrich, log)
+        wfn = (lambda n, f: dt.find_withdrawal(n, f)) if dt and hasattr(dt, "find_withdrawal") else None   # DART 철회신고서
+        pipe = pipelib.build(today, items, merge_schedule(sched, pub_df), inv_df, demand38, enrich, log, withdrawn_fn=wfn)
         pipe["updated"] = datetime.now(KST).strftime("%Y-%m-%d %H:%M")
         pipe["sources"] = {"pubofr": pub_df is not None or (sched is not None and len(sched) > 0),
                            "sched38": sched is not None and len(sched) > 0, "invstg": inv_ok, "dart": bool(dt)}
