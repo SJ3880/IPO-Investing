@@ -127,8 +127,7 @@
   "mdVer": 2,
   "mdSrc": "KIND",
   "rcpNo": "20250407002904",
-  "baseTried": "2026-12-03",
-  "openRef": 13000
+  "baseTried": "2026-12-10"
  },
  "188040": {
   "mergeDate": "2025-05-16",
@@ -325,8 +324,7 @@
   "mdVer": 2,
   "mdSrc": "KIND",
   "rcpNo": "20240215000683",
-  "baseTried": "2026-12-03",
-  "openRef": 15285
+  "baseTried": "2026-12-10"
  },
  "199550": {
   "mergeDate": "2024-02-01",
@@ -344,8 +342,7 @@
   "mdVer": 2,
   "mdSrc": "KIND",
   "rcpNo": "20231116000510",
-  "baseTried": "2026-12-03",
-  "openRef": 8340
+  "baseTried": "2026-12-10"
  },
  "362990": {
   "mergeDate": "2024-01-25",
@@ -433,8 +430,7 @@
   "mdVer": 2,
   "mdSrc": "KIND",
   "rcpNo": "20230609000076",
-  "baseTried": "2026-12-03",
-  "openRef": 5910
+  "baseTried": "2026-12-10"
  },
  "318160": {
   "mergeDate": "2023-04-20",
@@ -442,8 +438,7 @@
   "mdVer": 2,
   "mdSrc": "KIND",
   "rcpNo": "20230126000026",
-  "baseTried": "2026-12-03",
-  "openRef": 9380
+  "baseTried": "2026-12-10"
  },
  "271830": {
   "mergeDate": "2023-05-23",
@@ -576,8 +571,7 @@
   "mdVer": 2,
   "mdSrc": "KIND",
   "rcpNo": "20220715000167",
-  "baseTried": "2026-12-03",
-  "openRef": 17350
+  "baseTried": "2026-12-10"
  },
  "323280": {
   "mergeDate": "2022-06-30",
