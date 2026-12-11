@@ -1,19 +1,21 @@
-"""일회성 조회(임시 브랜치 전용) 15차: 스팩 합병 연결(spac_merge_links) 시험"""
-import json, os, sys
-from datetime import date
+"""일회성 조회(임시 브랜치 전용) 16차: KIND 상장폐지현황(스팩) 형식"""
+import json, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import update_new as u      # noqa
-import dart as dartlib      # noqa
+import kind as k      # noqa
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "data" / "debug" / "ecm15"
+OUT = ROOT / "data" / "debug" / "ecm16"
 OUT.mkdir(parents=True, exist_ok=True)
-u.DATA = OUT                      # 캐시 파일은 임시 폴더에
-dt = dartlib.Dart(os.environ["DART_API_KEY"], print)
-items = json.loads((ROOT / "data" / "ipos.json").read_text("utf-8"))["items"]
-links = u.spac_merge_links(items, dt)
-rows = json.loads((ROOT / "data" / "pipeline.json").read_text("utf-8")).get("spacListed", [])
-now = {u.norm(x["name"]): (x["code"], x.get("market")) for x in rows if x.get("code")}
-u.SPAC_NOW = now
-u.spac_status(rows, links, date(2026, 12, 11))
-(OUT / "status.json").write_text(json.dumps({"links": links, "rows": rows}, ensure_ascii=False, indent=1), "utf-8")
+form = {"method": "searchDelCompanySub", "currentPageSize": "3000", "pageIndex": "1", "orderMode": "1", "orderStat": "D",
+        "isurCd": "", "repIsuSrtCd": "", "marketType": "", "searchCorpName": "스팩", "searchCorpNameTmp": "스팩",
+        "fromDate": "2015-01-01", "toDate": "2026-12-11"}
+for i, path in enumerate(["investwarn/delcompany.do"]):
+    for as_data in (True, False):
+        try:
+            h = k.post(path, form, as_data=as_data)
+            (OUT / f"del_{i}_{int(as_data)}.html").write_text(h, "utf-8")
+            df = k.list_table(h)
+            print(path, as_data, len(h), df.shape, list(df.columns)[:10], flush=True)
+            print(df.head(8).to_string()[:2500], flush=True)
+        except Exception as e:
+            print("ERR", path, as_data, e, flush=True)
