@@ -631,6 +631,32 @@ def quality_pass(items, log=print):
             # 확정 합계 비율이 신고서 수수료율의 2배 넘음 → 수수료율로 성과(인센티브)수수료 숫자를 읽은 것(에이피알 1.0% vs 3.6%)
             fx(it, "수수료율(신고서, 확정 표 합계와 동떨어짐)", rd, None)
             it["uwFeeRateDoc"] = rd = None
+        if uw_final and amt_doc and oa and rd and ud:
+            # 확정 합계·신고서 비율은 서로 맞는데 인수인별 표(기본 수수료) 비율보다 1.08~2.5배 높음
+            # = 확정 표 합계에 성과(인센티브)수수료가 합쳐진 것 → 기본 몫만 인수수수료로, 나머지는 성과수수료
+            # (레인보우로보틱스 6.0%·6.18% vs 인수인별 4.12% → 4.0% + 성과 2.0%, 명신산업 2.5% vs 1.5%)
+            ua, uf = sum(a for a, _ in ud), sum(f for _, f in ud)
+            r_det = uf / ua * 100 if ua else 0
+            r_amt = amt_doc / oa * 100
+            if 0.5 <= r_det <= 10 and abs(r_amt / rd - 1) <= 0.06 and 1.08 <= r_amt / r_det <= 2.5:
+                # 확정 합계·인수인별 표 금액엔 문서마다 ×1.03 같은 배수(합계 ÷ 신고서 비율)가 붙기도 함 →
+                # 그 배수를 뺀 값과 그대로의 값 중 0.1% 단위에 가까운 쪽(같으면 배수를 뺀 쪽)을 기본 수수료율로
+                sc = r_amt / rd
+                new_rd = min((r_det / sc, r_det), key=lambda x: abs(x - round(x, 1)))
+                new_rd = round(new_rd, 1) if abs(new_rd - round(new_rd, 1)) <= 0.025 else round(new_rd, 2)
+                if not new_rd < rd:
+                    new_rd = None
+            else:
+                new_rd = None
+            if new_rd:
+                base = round(amt_doc * new_rd / rd)
+                fx(it, "인수수수료(확정 합계에서 성과수수료 분리)", amt_doc, base)
+                fx(it, "수수료율(신고서, 성과수수료 포함 비율)", rd, new_rd)
+                it["uwPerfFee"] = amt_doc - base
+                if it.get("perfFeeRate") is None and rd - new_rd >= 0.25:
+                    it["perfFeeRate"] = round(rd - new_rd, 2)
+                it["uwFeeAmtDoc"] = amt_doc = base
+                it["uwFeeRateDoc"] = rd = new_rd
         if uw_final and amt_doc and oa and 0.2 <= amt_doc / oa * 100 <= 15:
             # 투자설명서 '인수대가에 관한 사항' 표의 확정 공모가 기준 합계(모든 인수인·모집+매출) = 실제 인수수수료 → 그대로 씀
             if amt_doc != (it.get("uwFee") or amt_doc):
