@@ -298,7 +298,7 @@ footer details{margin-bottom:12px}
       <select id="mk"><option value="">시장 전체</option><option>코스닥</option><option>코스피</option></select>
       <select id="af"><option value="">승인 전체</option><option value="wait">승인 · 공모 대기</option><option value="after">승인 후 철회·만료</option></select>
       <select id="wr" title="결과"><option value="">결과 전체</option></select>
-      <select id="how"><option value="">상장방식 전체</option><option value="ipo">직상장(공모)</option><option value="spac">스팩합병</option></select>
+      <select id="how"><option value="">상장방식 전체</option><option value="ipo">직상장(공모)</option><option value="spac">스팩합병</option><option value="spacipo">SPAC 상장</option></select>
       <select id="yr" title="연도"></select>
       <select id="mo" title="월"><option value="">월 전체</option><option value="01">1월</option><option value="02">2월</option><option value="03">3월</option><option value="04">4월</option><option value="05">5월</option><option value="06">6월</option><option value="07">7월</option><option value="08">8월</option><option value="09">9월</option><option value="10">10월</option><option value="11">11월</option><option value="12">12월</option></select>
       <select id="track"><option value="">상장트랙 전체</option></select>
@@ -399,11 +399,13 @@ const pct = n => n == null ? '<span class="mu">–</span>'
 const probHtml = p => p ? `<span class="prob ${p.p >= 55 ? 'p-hi' : p.p < 40 ? 'p-lo' : ''}">${p.p.toFixed(0)}%</span>` : '<span class="mu">–</span>';
 const eok = won => won ? (won >= 1e12 ? (won / 1e12).toFixed(2) + '조' : Math.round(won / 1e8).toLocaleString('ko-KR') + '억') : '–';
 
-let DATA = [], META = {}, PIPE = {}, VIEW = 'overview', sortKey = null, sortDir = -1;
+let DATA = [], SPACL = [], META = {}, PIPE = {}, VIEW = 'overview', sortKey = null, sortDir = -1;
+const LISTED_ALL = () => DATA.concat(SPACL);   // 상장완료 탭 = 일반 상장 + SPAC 자체 상장(한눈에·통계는 DATA 만)
 const md = iso => iso ? iso.slice(5).replace('-', '.') : '–';
 const rng = a => a && a[0] ? `${md(a[0])}~${md(a[1])}` : '–';
 const daysTo = iso => iso ? Math.ceil((new Date(iso + 'T00:00:00') - new Date(new Date().toDateString())) / 864e5) : null;
-const spacChip = r => r.spac ? `<span class="chip spac" title="${esc(r.listType || '스팩합병')}">스팩합병</span>` : '';
+const spacChip = r => r.spac ? `<span class="chip spac" title="${esc(r.listType || '스팩합병')}">스팩합병</span>`
+  : r.spacIpo ? `<span class="chip spac" title="기업인수목적회사(SPAC) 자체 상장">SPAC</span>` : '';
 // 주관사 약칭(업계에서 부르는 이름)
 const UW_SHORT = [
   [/신한/, '신한'], [/한국투자|^한투$/, '한투'], [/엔에이치|NH|농협/, 'NH'], [/미래에셋/, '미래'], [/^대우증권|^대우$/, '미래(대우)'], [/케이비|KB/, 'KB'],
@@ -430,7 +432,7 @@ const TG = g => !g ? null : Array.isArray(g) ? (g.length ? { grades: g.map(x => 
 const gradeText = g => { g = TG(g); return g ? g.grades.join(', ') : ''; };
 const agText = (g, short) => { g = TG(g); if (!g || !g.agencies || !g.agencies.length) return '';
   const nm = a => short ? (AG_SHORT[a] || a) : a;
-  return g.paired && g.agencies.length === g.grades.length ? g.agencies.map((a, i) => nm(a) + ' ' + g.grades[i]).join(' · ') : g.agencies.map(nm).join(' · '); };
+  return g.agencies.map(nm).join(' · '); };   // 어느 기관이 어느 등급을 줬는지는 표시하지 않음(등급 묶음 + 평가기관 목록)
 const AG_SHORT = {한국기업데이터:'KED', 한국평가데이터:'KoDATA', 나이스평가정보:'NICE평가', NICE평가정보:'NICE평가', 나이스디앤비:'NICE D&B',
   NICE디앤비:'NICE D&B', 이크레더블:'이크레더블', 기술보증기금:'기보', 한국과학기술정보연구원:'KISTI', KISTI:'KISTI', 한국발명진흥회:'발명진흥회',
   한국보건산업진흥원:'보건산업진흥원', 한국생명공학연구원:'생명연', 한국전자통신연구원:'ETRI', SCI평가정보:'SCI', 에스씨아이평가정보:'SCI'};
@@ -440,7 +442,7 @@ const techCell = x => {
   const g = TG(x.techGrades);
   if (!g) return '<span class="mu" title="증권신고서에서 등급을 읽는 중(다음 업데이트 때 채워짐)">확인 중</span>';
   const full = agText(g, false);
-  return `<b title="${esc((full ? '평가기관: ' + full : '') + (g.paired ? '' : (full ? ' (기관별 등급은 신고서에 구분 안 됨)' : '')))}">${esc(gradeText(g))}</b>${full ? `<div class="mu" style="font-size:11.5px">${esc(agText(g, true))}</div>` : ''}`;
+  return `<b title="${esc(full ? '평가기관: ' + full : '')}">${esc(gradeText(g))}</b>${full ? `<div class="mu" style="font-size:11.5px">${esc(agText(g, true))}</div>` : ''}`;
 };
 const trackChip = (t, g) => {
   if (!t || t === '일반') return '';
@@ -547,7 +549,7 @@ const TABS = {
       {k:'uw', t:'주관사', l:1, r: x => esc(uwS(x.underwriters && x.underwriters.length ? x.underwriters : x.uw) || '–')},
     ],
     note: () => '단계는 오늘 날짜 기준 자동 분류. 공모가는 확정 전이면 희망밴드. 공모 시총 = 상장예정주식수 × 확정공모가(확정 전이면 희망밴드 하단~상단).' },
-  listed: { src: () => DATA, sort: 'listed', yr: true, track: true, screen: true,
+  listed: { src: LISTED_ALL, sort: 'listed', yr: true, track: true, screen: true,
     cols: [
       {k:'name', t:'회사', l:1, r: x => nm(x, (x.delisted ? '<span class="chip" style="background:#d9534f;color:#fff;border-color:#d9534f" title="상장 뒤 상장폐지된 회사 · 주가 칸은 비어 있어요">상장폐지</span>' : '') + trackChip(x.track, x.techGrades) + (x.listType && !x.spac && /이전|합병/.test(x.listType) ? `<span class="chip">${esc(x.listType)}</span>` : ''))},
       {k:'product', t:'주요제품', l:1, r: x => prod(x)},
@@ -585,7 +587,7 @@ const TABS = {
         return `${f2(x.perfFeeRate)}% 이내${amt ? `<div class="mu" style="font-size:12px">${amt >= 1e9 ? eok(amt) : eok1(amt)} 이내</div>` : ''}`;
       }},
     ],
-    note: () => '공모금액 = 확정공모가 × 공모주식수(구주매출 포함, 증권신고서 원문 금액이 있으면 그 값). 스팩합병은 공모가 없어 ‘–’. 인수수수료(성과 제외) = 증권신고서 ‘인수 등에 관한 사항 – 인수수수료’ 표의 기본 수수료율(인수금액 대비)과 금액. 성과수수료는 따로 표시(신고서 기준 ‘○% 이내’ 한도와 그 금액 = 공모금액 × 한도율, 지급 여부는 상장 후 결정). 비교회사는 마우스를 올리면 전체 목록이 보입니다. 스팩합병 상장일 = KIND 합병상장기업현황의 합병상장일. 시초가 아래 % = 공모가 대비. 수익률은 모두 공모가 대비 종가 기준입니다. 초일 = 상장일 종가, 1개월·3개월·6개월·1년 = 상장일로부터 그 기간이 지난 날(휴장이면 다음 거래일)의 종가. 아직 기간이 안 지났으면 ‘–’. 스팩합병은 공모가 대신 합병 기준가(합병가액)로 계산하고, 공모 시총 = 기준가 × 상장주식수입니다. 무상증자·액면분할은 수정주가로 맞췄습니다. 행을 누르면 상세가 열립니다.' },
+    note: () => 'SPAC(기업인수목적회사) 자체 상장도 포함(‘SPAC’ 표시, 상장방식 필터로 따로 보기 가능 · KIND 공모기업 현황 기준 공모가·공모금액·주관사만, 상세·수익률 분석 없음). 공모금액 = 확정공모가 × 공모주식수(구주매출 포함, 증권신고서 원문 금액이 있으면 그 값). 스팩합병은 공모가 없어 ‘–’. 인수수수료(성과 제외) = 증권신고서 ‘인수 등에 관한 사항 – 인수수수료’ 표의 기본 수수료율(인수금액 대비)과 금액. 성과수수료는 따로 표시(신고서 기준 ‘○% 이내’ 한도와 그 금액 = 공모금액 × 한도율, 지급 여부는 상장 후 결정). 비교회사는 마우스를 올리면 전체 목록이 보입니다. 스팩합병 상장일 = KIND 합병상장기업현황의 합병상장일. 시초가 아래 % = 공모가 대비. 수익률은 모두 공모가 대비 종가 기준입니다. 초일 = 상장일 종가, 1개월·3개월·6개월·1년 = 상장일로부터 그 기간이 지난 날(휴장이면 다음 거래일)의 종가. 아직 기간이 안 지났으면 ‘–’. 스팩합병은 공모가 대신 합병 기준가(합병가액)로 계산하고, 공모 시총 = 기준가 × 상장주식수입니다. 무상증자·액면분할은 수정주가로 맞췄습니다. 행을 누르면 상세가 열립니다.' },
   withdrawn: { src: () => PIPE.withdrawn || [], sort: 'resultDate', yr: true, track: false,
     cols: [
       {k:'result', t:'결과', l:1, r: x => `<span class="tag ${/미승인/.test(x.result) ? 't-미승인' : 't-철회'}">${esc(x.result || '–')}</span>`},
@@ -625,7 +627,7 @@ function rowsFor(v){
     (!mk || r.market === mk) && (!T.track || !tr || r.track === tr));
   const af = $('#af').value;
   const how = $('#how').value;
-  if (how && v !== 'offering') rows = rows.filter(r => how === 'spac' ? r.spac : !r.spac);
+  if (how) rows = rows.filter(r => how === 'spac' ? r.spac : how === 'spacipo' ? r.spacIpo : !r.spac && !r.spacIpo);
   if (v === 'approved' && af) rows = rows.filter(r => af === 'after' ? r.after : !r.after);
   const wr = $('#wr').value;
   if (v === 'withdrawn' && wr) rows = rows.filter(r => wr === '*철회' ? /철회/.test(r.result || '') : (r.result || '') === wr);
@@ -662,7 +664,7 @@ function renderList(){
   $('#track').style.display = T.track ? '' : 'none';
   $('#af').style.display = VIEW === 'approved' ? '' : 'none';
   $('#wr').style.display = VIEW === 'withdrawn' ? '' : 'none';
-  $('#how').style.display = VIEW === 'offering' ? 'none' : '';
+  $('#how').style.display = '';
   $('#yr').style.display = $('#mo').style.display = T.yr ? '' : 'none';
   $('#screenToggle').style.display = T.screen ? '' : 'none';
   $('#screenBox').hidden = !(T.screen && $('#sOn').checked);
@@ -678,7 +680,8 @@ function emptyMsg(v){
 
 /* ---------- 한눈에 ---------- */
 function renderOverview(){
-  const rv = PIPE.review || [], ap = (PIPE.approved || []).filter(x => !x.after), of = PIPE.offering || [], wd = PIPE.withdrawn || [];
+  const noS = L => (L || []).filter(x => !x.spacIpo);      // 한눈에 = 일반 공모주 기준(SPAC 자체 상장 제외)
+  const rv = noS(PIPE.review), ap = noS(PIPE.approved).filter(x => !x.after), of = noS(PIPE.offering), wd = noS(PIPE.withdrawn);
   const thisYear = String(new Date().getFullYear());
   const recent30 = DATA.filter(x => x.days <= 30).length, ytd = DATA.filter(x => x.listed.startsWith(thisYear)).length;
   const subing = of.filter(x => /청약|수요예측/.test(x.stage) && !/대기/.test(x.stage)).length;
@@ -925,7 +928,7 @@ function renderTrack(r, d){
   if (!t) { $('#dTrack').innerHTML = `<span class="mu">${META.dart ? '아직 판별 전입니다(다음 업데이트 때 채워짐).' : 'DART API 키를 등록하면 표시됩니다.'}</span>`; return; }
   const tg = r.techGrades || d.techGrades;
   $('#dTrack').innerHTML = `<b>${esc(t)}</b>${r.trackManual ? ' <span class="chip">직접 입력</span>' : ''}
-    ${TG(tg) ? `<div style="margin-top:4px">기술평가 등급: <b>${esc(gradeText(tg))}</b>${agText(tg) ? ` <span class="mu">(${esc(agText(tg))}${TG(tg).paired ? '' : ' · 기관별 등급 구분 없음'})</span>` : ''}</div>` : ''}
+    ${TG(tg) ? `<div style="margin-top:4px">기술평가 등급: <b>${esc(gradeText(tg))}</b>${agText(tg) ? ` <span class="mu">(평가기관: ${esc(agText(tg))})</span>` : ''}</div>` : ''}
     ${TG(tg) && TG(tg).ev ? `<div class="evi">기술평가 근거(증권신고서): “${esc(TG(tg).ev)}”</div>` : ''}
     <div class="note" style="margin-top:4px">${esc(TRACK_NOTE[t] || '')}</div>
     ${d.trackEvidence && !r.trackManual ? `<div class="evi">근거(증권신고서): “${esc(d.trackEvidence)}”</div>` : ''}
@@ -1134,7 +1137,7 @@ function closeDetail(){ $('#dim').classList.remove('on'); $('#drawer').classList
 
 /* ---------- 공모 진행 상세 ---------- */
 function openUp(name){
-  const x = (PIPE.offering || []).find(r => r.name === name); if (!x) return;
+  const x = (PIPE.offering || []).find(r => r.name === name); if (!x || x.spacIpo) return;   // SPAC 은 상세 분석 없음
   const s = (l, v) => `<div><div class="l">${l}</div><div class="v">${v}</div></div>`;
   $('#dTitle').textContent = x.name;
   $('#dSub').innerHTML = `${esc(x.market || '')} · <span class="tag">${esc(x.stage)}</span>`;
@@ -1153,7 +1156,7 @@ function openUp(name){
     <h3>공모가 산정 근거 <span class="chip">증권신고서</span></h3>
     <div class="card">${valHtml(x.valuation, x.discountRate, x.offer, x.band || (x.valuation || {}).bandDoc)}</div>
     <h3>상장트랙</h3>
-    <div class="card"><b>${esc(x.track || '–')}</b>${TG(x.techGrades) ? ` · 기술평가 <b>${esc(gradeText(x.techGrades))}</b>${agText(x.techGrades) ? ` <span class="mu">(${esc(agText(x.techGrades))})</span>` : ''}` : ''} <span class="mu" style="font-size:12px">· 판별 근거: ${esc(x.trackSrc || '증권신고서')} (상장 후 KIND 기술성장기업 목록으로 재확인)</span><div class="note" style="margin-top:4px">${esc(TRACK_NOTE[x.track] || '')}</div>
+    <div class="card"><b>${esc(x.track || '–')}</b>${TG(x.techGrades) ? ` · 기술평가 <b>${esc(gradeText(x.techGrades))}</b>${agText(x.techGrades) ? ` <span class="mu">(평가기관: ${esc(agText(x.techGrades))})</span>` : ''}` : ''} <span class="mu" style="font-size:12px">· 판별 근거: ${esc(x.trackSrc || '증권신고서')} (상장 후 KIND 기술성장기업 목록으로 재확인)</span><div class="note" style="margin-top:4px">${esc(TRACK_NOTE[x.track] || '')}</div>
       ${x.trackEvidence ? `<div class="evi">근거(증권신고서): “${esc(x.trackEvidence)}”</div>` : ''}</div>
     <h3>유통가능물량 · 기간별</h3><div class="card">${lock}</div>
     ${(x.fundUse || []).length || (x.fundDoc && x.fundDoc.net) ? `<h3>공모자금 사용 목적</h3><div class="card">${fundHtml(x.fundUse, x.fundChk, x.amount, x.oldShareRatio, x.offer, x.fundDoc)}</div>` : ''}
@@ -1292,7 +1295,7 @@ const XSHEETS = [
     ['주관사', x => uwS(x.underwriters && x.underwriters.length ? x.underwriters : x.uw) || null, null, 16],
     ['증권신고서', x => dartLink(x.rcpNo), null, 9],
   ]},
-  { name: '상장완료', src: () => DATA, sort: 'listed', cols: [
+  { name: '상장완료', src: LISTED_ALL, sort: 'listed', cols: [
     ['회사', x => x.name, null, 22], ['종목코드', x => x.code, null, 9], ['시장', x => x.market, null, 8],
     ['상장방식', x => x.spac ? '스팩합병' : '직상장', null, 9], ['상장유형', x => x.listType, null, 11], ['상장트랙', x => x.track, null, 18],
     ['기술평가 등급', x => gradeText(x.techGrades) || null, null, 12], ['평가기관', x => agText(x.techGrades) || null, null, 34],
@@ -1387,7 +1390,11 @@ Promise.all([
   fetch('data/ipos.json', { cache: 'no-cache' }).then(r => r.json()).catch(() => ({})),
   fetch('data/pipeline.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({})),
 ]).then(([d, p]) => {
-  META = d; PIPE = p || {}; fillResultFilter(); (PIPE.offering || []).forEach(x => { x.valMult = x.valuation ? x.valuation.appliedMult : null; x.techG = gradeKey(x.techGrades); });
+  META = d; PIPE = p || {}; fillResultFilter();
+  const td0 = new Date(isoOf(new Date()));
+  SPACL = (PIPE.spacListed || []).map(x => ({ ...x, code: x.code || 'SPAC-' + x.name, market: x.market || '코스닥', spacIpo: true,
+    sector: `기업인수목적회사(SPAC) · ${x.status || ''}`, offerAmount: x.amount, uwLead: x.uw ? [x.uw] : [],
+    days: x.listed ? Math.round((td0 - new Date(x.listed)) / 864e5) : null })); (PIPE.offering || []).forEach(x => { x.valMult = x.valuation ? x.valuation.appliedMult : null; x.techG = gradeKey(x.techGrades); });
   DATA = (d.items || []).map(x => ({ ...x, market: x.market || '코스닥' }));
   DATA.forEach(x => {
     x.peerCount = (x.peers || []).length || null;
@@ -1400,7 +1407,7 @@ Promise.all([
   });
   $('#meta').textContent = d.updated ? `마지막 업데이트 ${p.updated || d.updated} (KST)` : '아직 데이터가 없습니다.';
   $('#n-review').textContent = (PIPE.review || []).length; $('#n-approved').textContent = (PIPE.approved || []).filter(x => !x.after).length;
-  $('#n-offering').textContent = (PIPE.offering || []).length; $('#n-listed').textContent = DATA.length;
+  $('#n-offering').textContent = (PIPE.offering || []).length; $('#n-listed').textContent = DATA.length + SPACL.length;
   $('#n-withdrawn').textContent = (PIPE.withdrawn || []).length;
   const tracks = [...new Set([...DATA, ...(PIPE.offering || [])].map(x => x.track).filter(Boolean))].sort();
   $('#track').innerHTML = '<option value="">상장트랙 전체</option>' + tracks.map(t => `<option>${esc(t)}</option>`).join('');

@@ -79,6 +79,12 @@ def stage_of(res):
     return "other"
 
 
+def spac_ipo(name):
+    """스팩(기업인수목적회사) 자체 이름: '…스팩25호', '…제12호스팩', '…기업인수목적…', '케이프이에스제4호'"""
+    n = str(name or "").replace(" ", "")
+    return "기업인수목적" in n or bool(re.search(r"스팩(?:\d+호)?$|스팩\d+호|스팩제?\d+호|제\d+호$", n))
+
+
 def no_ipo(it):
     lt = str(it.get("listType") or "")
     return bool(it.get("spac")) or (not it.get("offer") and any(k in lt for k in ("이전", "합병")))
@@ -116,18 +122,26 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print,
 
     # ---------- 공모 진행
     offering, filed_names, skipped = [], {}, []
+    spac_listed = []                                # 스팩(SPAC) 자체 상장 완료분(KIND 공모기업 현황 기준, 상세 분석 없이 기본 정보만)
     wd_offer = []                                   # 신고서 낸 뒤 철회신고서를 낸 회사(KIND 반영 전에도 공모 진행에서 뺌)
     if pub_df is not None and len(pub_df):
         for _, r in pub_df.iterrows():
             name = str(r.get("회사명") or "").strip()
-            if not name or "스팩" in name or "기업인수목적" in name:
+            if not name:
                 continue
+            sp = spac_ipo(name)
             filed = d(r.get("신고서제출일"))
             ds, de = drange(r.get("수요예측일정"))
             ss, se = drange(r.get("청약일정"))
             ld = d(r.get("상장예정일"))
             for k in name_keys(name):
                 filed_names.setdefault(k, []).append(filed or ds or ss)
+            if sp and ld and ld <= today:            # 상장까지 끝난 스팩 → 상장완료(SPAC) 목록
+                offer_, amt_ = num(r.get("확정공모가")), num(r.get("공모금액(백만원)"))
+                spac_listed.append({"name": name, "listed": iso(ld), "filed": iso(filed), "sub": [iso(ss), iso(se)],
+                                    "offer": int(offer_) if offer_ else None, "amount": int(amt_ * 1e6) if amt_ else None,
+                                    "uw": str(r.get("상장주선인") or "").strip() or None, "spacIpo": True})
+                continue
             near = [x for x in (ds, ss, ld) if x]
             recent = (filed and (today - filed).days <= 200) or \
                      (near and max(near) >= today - timedelta(days=45))
@@ -178,7 +192,11 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print,
                 "band": band38 or (dm or {}).get("band"), "instComp": (dm or {}).get("instComp"),
                 "commit": (dm or {}).get("commit"), "subComp": sub_comp,
             }
-            if enrich:
+            if sp:                                   # 스팩: 증권신고서 상세 분석(DART)은 하지 않고 일정·공모가·주관사만
+                row.update({"spacIpo": True, "sector": "기업인수목적회사(SPAC)"})
+                if row["offer"] and row["amount"]:
+                    row["shares"] = int(row["amount"] / row["offer"])
+            if enrich and not sp:
                 try:
                     base_d = filed or ((ds or ss) - timedelta(days=60) if (ds or ss) else None)
                     row.update(enrich(name, base_d) or {})   # 최근 증권신고서가 있는 같은 이름 회사만 연결됨
@@ -189,7 +207,7 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print,
             if row.get("market") == "코넥스":
                 skipped.append({"name": name, "filed": iso(filed), "why": "코넥스로 판별"})
                 continue
-            if withdrawn_fn:
+            if withdrawn_fn and not sp:
                 try:
                     wdt = withdrawn_fn(name, filed or ds or ss)
                 except Exception as e:
@@ -258,8 +276,8 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print,
         for _, r in inv_df.iterrows():
             name = str(r.get("name") or "").strip()
             lt = str(r.get("listType") or "")
-            if not name or "스팩" in name or "기업인수목적" in name or "재상장" in lt:
-                continue                    # 스팩 자체 상장·재상장은 제외(스팩합병 대상회사는 표시)
+            if not name or "재상장" in lt:
+                continue                    # 재상장은 제외(스팩 자체 상장은 spacIpo 로 표시해 포함)
             ap = d(r.get("applied"))
             rd = d(r.get("resultDate"))
             res = str(r.get("result") or "").strip()
@@ -268,7 +286,7 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print,
             row = {"name": name, "applied": iso(ap), "resultDate": iso(rd), "result": res or None,
                    "market": market, "listType": r.get("listType"), "sector": r.get("sector"),
                    "uw": r.get("uw"), "kindCode": r.get("kindCode"), "stage": stage_of(res),
-                   "spac": "스팩" in lt}
+                   "spac": "스팩" in lt and not spac_ipo(name), "spacIpo": spac_ipo(name)}
             inv_rows.append(row)
             if market == "코넥스":
                 continue
@@ -299,7 +317,7 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print,
                 review.append(row)
     # 심사 기간 중앙값(최근 2년 승인건) → 심사중 종목 예상 결과 시점
     durs = [(d(x["resultDate"]) - d(x["applied"])).days for x in inv_rows
-            if x["result"] == "심사 승인" and x["resultDate"] and x["applied"] and not x["spac"]
+            if x["result"] == "심사 승인" and x["resultDate"] and x["applied"] and not x["spac"] and not x.get("spacIpo")
             and d(x["applied"]) >= today - timedelta(days=730)]
     med_review = int(median(durs)) if durs else None
     for x in review:
@@ -342,7 +360,7 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print,
             k = f"{dt.year}-{dt.month:02d}"
             months.setdefault(k, {"applied": 0, "approved": 0, "withdrawn": 0, "listed": 0})[key] += 1
     for x in inv_rows:
-        if x["market"] == "코넥스" or x["spac"]:      # 월별 추이는 직상장(공모) 기준
+        if x["market"] == "코넥스" or x["spac"] or x.get("spacIpo"):      # 월별 추이는 직상장(공모) 기준
             continue
         bump(d(x["applied"]), "applied")
         res = x["result"] or ""
@@ -386,6 +404,8 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print,
     start = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
     end = today + timedelta(days=60)
     for x in offering:
+        if x.get("spacIpo"):                         # 캘린더는 일반 공모주만(스팩 청약은 표에서 확인)
+            continue
         for kind_, (a, b) in (("수요예측", x["demand"]), ("청약", x["sub"])):
             a, b = d(a), d(b)
             if a and b and b >= start and a <= end:
@@ -397,8 +417,14 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print,
 
     reit = lambda x: bool(re.search(r"(?<![블플])리츠", str(x.get("name") or "")))   # 리츠는 모든 시트에서 제외
     review, approved, offering, withdrawn = ([x for x in L if not reit(x)] for L in (review, approved, offering, withdrawn))
+    mk_by = {norm(x["name"]): x["market"] for x in inv_rows if x.get("spacIpo") and x.get("market")}
+    uniq = {}
+    for x in spac_listed:                            # 같은 스팩이 두 번 오면 하나만
+        x["market"] = mk_by.get(norm(x["name"]))
+        uniq.setdefault((norm(x["name"]), x["listed"]), x)
+    spac_listed = sorted(uniq.values(), key=lambda x: x["listed"] or "", reverse=True)
     return {
         "review": review, "approved": approved, "offering": offering, "withdrawn": withdrawn,
         "monthly": monthly, "quarterly": quarterly, "calendar": cal,
-        "medianReviewDays": med_review, "offeringSkipped": skipped[:60],
+        "medianReviewDays": med_review, "offeringSkipped": skipped[:60], "spacListed": spac_listed,
     }

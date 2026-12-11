@@ -98,6 +98,9 @@ def num(s):
 
 
 # ---------------------------------------------------------------- 1. KIND
+SPAC_NOW = {}   # 지금 상장돼 있는 스팩: 이름 → (종목코드, 시장)
+
+
 def fetch_listings(since: date) -> pd.DataFrame:
     frames = []
     for mt, label in (("stockMkt", "코스피"), ("kosdaqMkt", "코스닥")):
@@ -123,6 +126,8 @@ def fetch_listings(since: date) -> pd.DataFrame:
     df["code"] = df["code"].astype(str).str.zfill(6)
     df["listed"] = pd.to_datetime(df["listed"], errors="coerce").dt.date
     df = df[df["listed"].notna()]
+    global SPAC_NOW
+    SPAC_NOW = {norm(r["name"]): (r["code"], r["market"]) for _, r in df[df["name"].astype(str).map(is_spac)].iterrows()}
     df = df[~df["name"].astype(str).map(is_spac)]
     if since:
         df = df[df["listed"] >= since]
@@ -2096,6 +2101,11 @@ def main():
         wfn = (lambda n, f: dt.find_withdrawal(n, f)) if dt and hasattr(dt, "find_withdrawal") else None   # DART 철회신고서
         pipe = pipelib.build(today, items, merge_schedule(sched, pub_df), inv_df, demand38, enrich, log, withdrawn_fn=wfn)
         pipe["updated"] = datetime.now(KST).strftime("%Y-%m-%d %H:%M")
+        for x in pipe.get("spacListed", []):           # 스팩 상장완료: 지금도 상장 중이면 종목코드, 아니면 합병·상장폐지
+            m = SPAC_NOW.get(norm(x["name"]))
+            x["code"], x["status"] = (m[0], "상장 중") if m else (None, "합병·상장폐지")
+            x["market"] = x.get("market") or (m[1] if m else None)
+        log(f"[스팩 상장완료] {len(pipe.get('spacListed', []))}건(지금 상장 중 {sum(1 for x in pipe.get('spacListed', []) if x.get('code'))})")
         pipe["sources"] = {"pubofr": pub_df is not None or (sched is not None and len(sched) > 0),
                            "sched38": sched is not None and len(sched) > 0, "invstg": inv_ok, "dart": bool(dt)}
         (DATA / "debug").mkdir(exist_ok=True)
