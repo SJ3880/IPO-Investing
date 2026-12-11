@@ -100,6 +100,98 @@ def num(s):
 # ---------------------------------------------------------------- 1. KIND
 SPAC_NOW = {}   # 지금 상장돼 있는 스팩: 이름 → (종목코드, 시장)
 
+# ---------------------------------------------------------------- 스팩 자체 상장: 상장 중 / 합병상장 / 상장폐지
+_SPAC_ROMAN = (("엔에이치", "nh"), ("케이비", "kb"), ("에스케이", "sk"), ("아이비케이", "ibk"), ("디비", "db"), ("비엔케이", "bnk"),
+               ("아이엠", "im"), ("케이티비", "ktb"), ("엘에스", "ls"), ("에이치엠씨", "hmc"), ("케이씨", "kc"), ("유비에스", "ubs"))
+
+
+def spac_key(name):
+    """스팩 이름 비교용 키: 'NH스팩29호' = '엔에이치기업인수목적29호 주식회사' = 'nh29호'"""
+    n = re.sub(r"\s+", "", str(name or "")).lower()
+    for a, b in (("주식회사", ""), ("(주)", ""), ("㈜", ""), ("기업인수목적회사", ""), ("기업인수목적", ""), ("스팩", ""), ("spac", "")):
+        n = n.replace(a, b)
+    for a, b in _SPAC_ROMAN:
+        n = n.replace(a, b)
+    return re.sub(r"제(?=\d)", "", n)
+
+
+def spac_merge_links(items, dt):
+    """스팩합병으로 상장한 회사마다 DART '증권신고서 주요정보(합병)'의 당사회사에서 스팩 이름을 찾아 둔다
+       → {스팩키: {"spac": 원래 이름, "target": 합병 상장 회사, "date": 합병상장일, "type": 존속/소멸}} (data/spac_links.json 에 저장, 한 번 찾은 건 다시 안 부름)"""
+    path = DATA / "spac_links.json"
+    cache = json.loads(path.read_text("utf-8")) if path.exists() else {}
+    new = 0
+    for it in items:
+        if not it.get("spac") or not it.get("code") or it["code"] in cache:
+            continue
+        try:
+            ld = it["listed"] if isinstance(it["listed"], date) else date.fromisoformat(str(it["listed"])[:10])
+            cc = dt.corp_code(it["code"]) or dt.corp_by_name(it["name"])
+            j = dt._get("mgRs.json", corp_code=cc, bgn_de=(ld - timedelta(days=450)).strftime("%Y%m%d"),
+                        end_de=ld.strftime("%Y%m%d")).json() if cc else {}
+            names = []
+            for g in j.get("group") or []:
+                if "당사회사" in g.get("title", ""):
+                    for x in g.get("list") or []:
+                        nm_ = re.sub(r"\s+", "", str(x.get("cmpnm") or ""))
+                        if ("기업인수목적" in nm_ or "스팩" in nm_) and nm_ not in names:
+                            names.append(nm_)
+            cache[it["code"]] = {"spacs": names, "target": it["name"], "date": str(it["listed"])[:10], "type": it.get("listType")}
+            new += 1
+        except Exception as e:
+            log(f"  - {it['name']} 스팩 합병 정보 실패: {e}")
+    if new:
+        path.write_text(json.dumps(cache, ensure_ascii=False, indent=1), "utf-8")
+    out = {}
+    for v in cache.values():
+        for sn in v.get("spacs") or []:
+            out[spac_key(sn)] = {"spac": sn, "target": v["target"], "date": v["date"], "type": v.get("type")}
+    log(f"[스팩 합병 연결] 합병상장 {sum(1 for v in cache.values() if v.get('spacs'))}건에서 스팩 {len(out)}개 확인(이번에 새로 조회 {new}건)")
+    return out
+
+
+def spac_status(rows, links, today, dl=None):
+    """상장 중: 지금 상장법인 목록에 있음
+       합병상장: KIND 상장폐지 사유가 '피흡수합병(스팩소멸합병)' 이거나, 폐지 목록에 없는데 상장도 안 돼 있음(스팩이 존속법인 → 회사 이름이 바뀜)
+       상장폐지: 그 밖의 폐지 사유(합병 기한 안에 상장예비심사를 못 내 관리종목 → 폐지 등)
+       합병 대상 회사·합병상장일은 DART 합병 신고서의 당사회사로 연결"""
+    def pick(d, k):
+        if not d:
+            return None
+        if k in d:
+            return d[k]
+        num_ = re.findall(r"\d+", k)                # 이름 표기가 조금 달라도 호수가 같고 앞 두 글자가 같은 게 하나뿐이면 같은 스팩
+        cand = [v for kk, v in d.items() if num_ and re.findall(r"\d+", kk) == num_ and kk[:2] == k[:2]]
+        return cand[0] if len(cand) == 1 else None
+    for x in rows:
+        m = SPAC_NOW.get(norm(x["name"]))
+        k = spac_key(x["name"])
+        lk, dd = pick(links, k), pick(dl, k)
+        x["code"] = m[0] if m else None
+        x["market"] = x.get("market") or (m[1] if m else None)
+        x["offer"] = x.get("offer") or SPAC_BASE        # KIND 공모 현황에 공모가가 비어 있어도 스팩은 2,000원
+        for f in ("mergeTarget", "mergeDate", "mergeType", "delistDate", "delistReason"):
+            x.pop(f, None)
+        if m:
+            x["status"] = "상장 중"
+        elif dd and not re.search(r"피흡수합병|소멸합병", dd[1]):
+            x.update({"status": "상장폐지", "delistDate": dd[0], "delistReason": dd[1]})
+        elif dd or dl is not None or lk:
+            x["status"] = "합병상장"
+            if dd:
+                x["delistDate"] = dd[0]
+            if lk:
+                x.update({"mergeTarget": lk["target"], "mergeDate": lk["date"], "mergeType": lk.get("type")})
+            elif not dd:
+                x["mergeType"] = "스팩 존속합병(사명 변경)"
+        else:
+            x["status"] = "확인 필요"              # KIND 폐지 목록·DART 연결 둘 다 실패
+    c = {}
+    for x in rows:
+        c[x["status"]] = c.get(x["status"], 0) + 1
+    log(f"[스팩 상장완료] {len(rows)}건 · " + " · ".join(f"{k} {v}" for k, v in c.items()))
+
+
 
 def fetch_listings(since: date) -> pd.DataFrame:
     frames = []
@@ -2101,11 +2193,18 @@ def main():
         wfn = (lambda n, f: dt.find_withdrawal(n, f)) if dt and hasattr(dt, "find_withdrawal") else None   # DART 철회신고서
         pipe = pipelib.build(today, items, merge_schedule(sched, pub_df), inv_df, demand38, enrich, log, withdrawn_fn=wfn)
         pipe["updated"] = datetime.now(KST).strftime("%Y-%m-%d %H:%M")
-        for x in pipe.get("spacListed", []):           # 스팩 상장완료: 지금도 상장 중이면 종목코드, 아니면 합병·상장폐지
-            m = SPAC_NOW.get(norm(x["name"]))
-            x["code"], x["status"] = (m[0], "상장 중") if m else (None, "합병·상장폐지")
-            x["market"] = x.get("market") or (m[1] if m else None)
-        log(f"[스팩 상장완료] {len(pipe.get('spacListed', []))}건(지금 상장 중 {sum(1 for x in pipe.get('spacListed', []) if x.get('code'))})")
+        try:
+            links = spac_merge_links(items, dt) if dt else {}
+        except Exception as e:
+            log(f"[스팩 합병 연결] 실패(건너뜀): {e}")
+            links = {}
+        try:
+            dl = kindlib.delisted(SINCE.isoformat())
+            dl = {spac_key(n): (str(dd)[:10], str(rs)) for n, dd, rs in zip(dl["회사명"], dl["폐지일자"], dl["폐지사유"]) if is_spac(str(n))}
+        except Exception as e:
+            log(f"[KIND 상장폐지] 실패(건너뜀): {e}")
+            dl = None
+        spac_status(pipe.get("spacListed", []), links, today, dl)
         pipe["sources"] = {"pubofr": pub_df is not None or (sched is not None and len(sched) > 0),
                            "sched38": sched is not None and len(sched) > 0, "invstg": inv_ok, "dart": bool(dt)}
         (DATA / "debug").mkdir(exist_ok=True)

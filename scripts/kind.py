@@ -123,6 +123,16 @@ def listing_companies(market, from_date="2015-01-01", to_date=None):
     return list_table(html, cols, "회사코드")
 
 
+# ------------------------------------------------------------------ 상장폐지 현황
+def delisted(from_date="2015-01-01", to_date=None):
+    """KIND > 상장폐지현황: 회사명, 폐지일자, 폐지사유, 회사코드 (스팩 합병·폐지 구분에 사용)"""
+    to_date = to_date or date.today().isoformat()
+    form = {"method": "searchDelCompanySub", "currentPageSize": "3000", "pageIndex": "1", "orderMode": "1", "orderStat": "D",
+            "isurCd": "", "repIsuSrtCd": "", "marketType": "", "searchCorpName": "", "searchCorpNameTmp": "",
+            "fromDate": from_date, "toDate": to_date}
+    return list_table(post("investwarn/delcompany.do", form, as_data=False))
+
+
 # ------------------------------------------------------------------ 합병상장기업(스팩합병)
 def merge_listings(from_date="2015-01-01", to_date=None, debug_dir=None, log=print):
     """KIND > 신규상장기업 > 합병상장기업현황 (SPAC 존속합병 06 · 소멸합병 07)
