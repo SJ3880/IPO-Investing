@@ -980,11 +980,13 @@ def uw_fee_total(xml_text):
        예전엔 첫 '인수수수료' 표만 읽어 ① 정정 전(희망가 하단) 금액 ② 발행제비용 표(회사 부담분, 구주매출 수수료 빠짐)
        ③ 대표주관회사 한 줄만 읽는 일이 많았음(카카오게임즈 38억 → 원문 84.5억, 마키나락스 5.8억 → 8.1억)"""
     found = None
+    won_abs = [False]
     def num(c):
         c = c.replace(" ", "")
         if m := re.fullmatch(r"(\d{1,3}(?:,\d{3}){2,})(?:원)?", c):
             return int(m.group(1).replace(",", ""))
         if m := re.fullmatch(r"(\d{1,4}(?:\.\d{1,2})?)억(?:\d{1,4}(?:,\d{3})?만)?원", c):      # '4억원'(아모그린텍 정액)
+            won_abs[0] = True                                   # 이미 원 단위 → 표 단위(천원) 곱하지 않음(4억 → 4,000억 되던 문제)
             return int(float(m.group(1)) * 100_000_000)
         return None
     firm = re.compile(r"증권|투자|금융|㈜|\(주\)|주식회사|은행|IB|Securities", re.I)
@@ -998,6 +1000,7 @@ def uw_fee_total(xml_text):
         unit = 1000 if "천원" in before or "천원" in chunk[:600] else 1_000_000 if "백만원" in before else 1
         grid = expand(table_rows(BeautifulSoup(chunk, "html.parser").find("table")))
         amts, total, rows_txt = [], None, []
+        won_abs[0] = False
         for r in grid:
             cells = list(dict.fromkeys(r))
             if any(re.search(r"취득\s*수량|증권의\s*종류", c) for c in cells):
@@ -1015,6 +1018,8 @@ def uw_fee_total(xml_text):
         val = total or (sum(amts) if amts else None)
         if not val:
             continue
+        if won_abs[0]:
+            unit = 1
         after = strip_tags(xml_text[m.end(): m.end() + 1500])[:500]
         note = re.sub(r"\(?\s*성과\s*수수료\s*(?:는|를)?\s*제외\s*\)?", "", " ".join(rows_txt) + " " + after)
         final = bool(re.search(r"확\s*정\s*(?:한|된)?\s*(?:1\s*주\s*당\s*)?(?:공\s*모|발\s*행)|공\s*모\s*확\s*정"

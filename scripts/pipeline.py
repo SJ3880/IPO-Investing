@@ -272,6 +272,12 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print,
 
     # ---------- 예비심사
     review, approved, withdrawn, inv_rows = [], [], [], []
+    # 이미 상장한 스팩 이름으로 그 뒤에 들어온 예비심사 = 스팩 자체 상장이 아니라 합병 심사(예: 키움히어로제1호스팩 2025-02 심사 철회)
+    spac_ld = {}
+    for x in spac_listed:
+        k = str(x["name"]).replace(" ", "")
+        if x.get("listed") and (k not in spac_ld or x["listed"] < spac_ld[k]):
+            spac_ld[k] = x["listed"]
     if inv_df is not None and len(inv_df):
         for _, r in inv_df.iterrows():
             name = str(r.get("name") or "").strip()
@@ -287,6 +293,9 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print,
                    "market": market, "listType": r.get("listType"), "sector": r.get("sector"),
                    "uw": r.get("uw"), "kindCode": r.get("kindCode"), "stage": stage_of(res),
                    "spac": "스팩" in lt and not spac_ipo(name), "spacIpo": spac_ipo(name)}
+            sl = spac_ld.get(name.replace(" ", ""))
+            if row["spacIpo"] and sl and row["applied"] and row["applied"] > sl:
+                row.update({"spac": True, "spacIpo": False})
             inv_rows.append(row)
             if market == "코넥스":
                 continue
