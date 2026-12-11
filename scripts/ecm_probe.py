@@ -1,21 +1,19 @@
-"""일회성 조회(임시 브랜치 전용) 14차: DART 합병 증권신고서 주요정보(mgRs) 형식 확인"""
+"""일회성 조회(임시 브랜치 전용) 15차: 스팩 합병 연결(spac_merge_links) 시험"""
 import json, os, sys
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import update_new as u      # noqa
 import dart as dartlib      # noqa
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "data" / "debug" / "ecm14"
+OUT = ROOT / "data" / "debug" / "ecm15"
 OUT.mkdir(parents=True, exist_ok=True)
+u.DATA = OUT                      # 캐시 파일은 임시 폴더에
 dt = dartlib.Dart(os.environ["DART_API_KEY"], print)
-res = {}
-for code, rcp, ld in [("0017J0", "20260331002781", "2026-06-10"), ("288180", "20260223002633", "2026-05-19"), ("200130", "20141113000408", "2015-02-03"), ("0010F0", "20260102000205", "2026-04-03")]:
-    cc = dt.corp_code(code)
-    L = date.fromisoformat(ld)
-    try:
-        j = dt._get("mgRs.json", corp_code=cc, bgn_de=(L - timedelta(days=300)).strftime("%Y%m%d"), end_de=L.strftime("%Y%m%d")).json()
-    except Exception as e:
-        j = {"err": str(e)}
-    res[code] = {"cc": cc, "resp": j}
-    print(code, json.dumps(j, ensure_ascii=False)[:1500], flush=True)
-(OUT / "mg.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), "utf-8")
+items = json.loads((ROOT / "data" / "ipos.json").read_text("utf-8"))["items"]
+links = u.spac_merge_links(items, dt)
+rows = json.loads((ROOT / "data" / "pipeline.json").read_text("utf-8")).get("spacListed", [])
+now = {u.norm(x["name"]): (x["code"], x.get("market")) for x in rows if x.get("code")}
+u.SPAC_NOW = now
+u.spac_status(rows, links, date(2026, 12, 11))
+(OUT / "status.json").write_text(json.dumps({"links": links, "rows": rows}, ensure_ascii=False, indent=1), "utf-8")
