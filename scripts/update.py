@@ -621,6 +621,17 @@ def quality_pass(items, log=print):
             if 0.5 <= r_det <= 10 and abs(amt_doc / oa * 100 / r_det - 1) <= 0.1:
                 fx(it, "수수료율(신고서, 인수인별 표·확정 합계와 다름)", rd, None)
                 it["uwFeeRateDoc"] = rd = None
+        osr_ = it.get("oldShareRatio") or 0
+        if uw_final and amt_doc and oa and rd and 10 <= osr_ < 90:
+            # 확정 합계 ÷ (공모금액 × 신고서 수수료율)이 신주 비중(1 − 구주매출 비중)과 맞음 = 모집(신주) 몫 표만 읽은 것
+            # → 모든 인수인·모집+매출 기준 금액(공모금액 × 수수료율, 문서 배수 ×1.03 포함 여부는 더 가까운 쪽)으로
+            # (더블유씨피 64.8억 = 5,400억 × 1.5% × 80%, 바이오노트 12.2억 = 1,170억 × 1.3% × 80%)
+            r_amt = amt_doc / oa * 100
+            gap, sc = min((abs(r_amt / (rd * m) - (1 - osr_ / 100)), m) for m in (1, 1.03))
+            if gap <= 0.03 and r_amt / rd <= 0.95:
+                full = round(oa * rd * sc / 100)
+                fx(it, "인수수수료(확정 표 합계가 신주 몫만)", amt_doc, full)
+                it["uwFeeAmtDoc"] = amt_doc = full
         if uw_final and amt_doc and oa and rd and amt_doc % 10_000_000 and amt_doc / oa * 100 < rd * 0.6:
             # 확정 합계가 신고서 수수료율로 본 금액의 60%도 안 됨(정액 아님) → 표의 한 줄(인수인 1곳)만 읽은 것
             # (필에너지: 8.4억 = 미래에셋 35% 몫, 수수료율 2.5% × 956억 ≈ 24억) → 확정 합계로 쓰지 않고 예전 방식으로
@@ -657,6 +668,21 @@ def quality_pass(items, log=print):
                     it["perfFeeRate"] = round(rd - new_rd, 2)
                 it["uwFeeAmtDoc"] = amt_doc = base
                 it["uwFeeRateDoc"] = rd = new_rd
+        if uw_final and amt_doc and oa and rd and ud and it.get("uwPerfFee") is None:
+            # 신고서 수수료율은 인수인별 표(기본 수수료) 비율과 맞는데 확정 합계만 1.15~2.5배 높음
+            # = 확정 표 합계에 성과(인센티브)수수료가 더해진 것(밴드 상단 이상 확정 때) → 기본 몫(인수인별 표 비율)만 인수수수료로
+            # (뉴로메카 6.18% = 기본 4.0% × 1.03 + 성과 2.0% × 1.03, 비씨엔씨 4.12% = 2.5% + 1.5%, 레이저쎌 5.15% = 4.0% + 1.0%)
+            ua, uf = sum(a for a, _ in ud), sum(f for _, f in ud)
+            r_det = uf / ua * 100 if ua else 0
+            r_amt = amt_doc / oa * 100
+            if r_det and 0.98 <= r_det / rd <= 1.06 and 1.15 <= r_amt / r_det <= 2.5:
+                base = round(amt_doc * r_det / r_amt)
+                fx(it, "인수수수료(확정 합계에 성과수수료 포함)", amt_doc, base)
+                it["uwPerfFee"] = amt_doc - base
+                if it.get("perfFeeRate") is None:
+                    pr = (r_amt - r_det) / (r_det / rd)
+                    it["perfFeeRate"] = round(pr, 1) if abs(pr - round(pr, 1)) <= 0.03 else round(pr, 2)
+                it["uwFeeAmtDoc"] = amt_doc = base
         if uw_final and amt_doc and oa and 0.2 <= amt_doc / oa * 100 <= 15:
             # 투자설명서 '인수대가에 관한 사항' 표의 확정 공모가 기준 합계(모든 인수인·모집+매출) = 실제 인수수수료 → 그대로 씀
             if amt_doc != (it.get("uwFee") or amt_doc):
