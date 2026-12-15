@@ -196,7 +196,10 @@ def spac_status(rows, links, today, dl=None):
 def fetch_listings(since: date) -> pd.DataFrame:
     frames = []
     for mt, label in (("stockMkt", "코스피"), ("kosdaqMkt", "코스닥")):
-        for k in range(4):                                  # KIND가 가끔 403·연결 끊김을 돌려줌 → 잠깐 쉬고 다시(그대로 끝나면 그날 업데이트가 통째로 빠짐)
+        # KIND가 가끔 403·연결 끊김을 돌려줌 → 쉬었다 다시(그대로 끝나면 그날 업데이트가 통째로 빠짐)
+        # 2026-12-15 13:00 실행: 3분 동안 4번 모두 403 → 업데이트 없이 끝남. 403은 몇 분씩 이어지기도 해서 간격을 늘려 약 11분까지 기다림
+        waits = (30, 60, 90, 180, 300)
+        for k in range(len(waits) + 1):
             try:
                 r = requests.get("https://kind.krx.co.kr/corpgeneral/corpList.do",
                                  params={"method": "download", "searchType": "13", "marketType": mt},
@@ -204,10 +207,10 @@ def fetch_listings(since: date) -> pd.DataFrame:
                 r.raise_for_status()
                 break
             except Exception as e:
-                if k == 3:
+                if k == len(waits):
                     raise
-                log(f"[KIND] 목록 다시 시도({k + 1}/3): {e}")
-                time.sleep(30 * (k + 1))
+                log(f"[KIND] 목록 다시 시도({k + 1}/{len(waits)}): {e}")
+                time.sleep(waits[k])
         df = pd.read_html(io.StringIO(r.content.decode("euc-kr", errors="ignore")), header=0)[0]
         df["market"] = label
         frames.append(df)
