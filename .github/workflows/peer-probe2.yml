@@ -33,7 +33,7 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: part${{ matrix.shard }}
-          path: data/debug/ecm18/vote_${{ matrix.shard }}.json.gz
+          path: data/debug/ecm19/f_${{ matrix.shard }}.json.gz
   save:
     needs: run
     if: ${{ !cancelled() }}
@@ -45,9 +45,9 @@ jobs:
           path: parts
       - name: 결과 저장(임시 브랜치)
         run: |
-          mkdir -p data/debug/ecm18b && cp parts/*/*.json.gz data/debug/ecm18b/ || true
+          mkdir -p data/debug/ecm19b && cp parts/*/*.json.gz data/debug/ecm19b/ || true
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f data/debug/ecm18b
-          git commit -m "ECM 원문 조회 결과18b" || true
+          git add -f data/debug/ecm19b
+          git commit -m "ECM 원문 조회 결과19" || true
           git push
