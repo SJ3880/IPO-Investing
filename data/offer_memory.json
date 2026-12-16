@@ -346,5 +346,16 @@
    22800,
    28000
   ]
+ },
+ "제이앤티지": {
+  "track": "일반",
+  "techGrades": null,
+  "listDate": null,
+  "rcpNo": "20261109000006",
+  "offer": null,
+  "band": [
+   21000,
+   26000
+  ]
  }
 }
