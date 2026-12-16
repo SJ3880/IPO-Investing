@@ -26,6 +26,14 @@ def wins(p, n=8, w=(500, 2200)):
     return out
 
 
+SH, NS = int(os.environ.get("SHARD", 0)), int(os.environ.get("NSHARD", 1))
+done = set()
+try:
+    done = set(json.load(gzip.open(OUT / "vote.json.gz", "rt", encoding="utf-8")))
+except Exception:
+    pass
+T = [t for t in T if t["code"] not in done][SH::NS]
+FN = OUT / f"vote_{SH}.json.gz"
 res = {}
 for i, t in enumerate(T):
     L = date.fromisoformat(t["listed"])
@@ -44,8 +52,7 @@ for i, t in enumerate(T):
         r["err"] = str(e)[:300]
     res[t["code"]] = r
     print(i, t["name"], r.get("n"), r.get("err", ""), flush=True)
-    if i % 40 == 0:
-        with gzip.open(OUT / "vote.json.gz", "wt", encoding="utf-8") as fh:
-            json.dump(res, fh, ensure_ascii=False)
-with gzip.open(OUT / "vote.json.gz", "wt", encoding="utf-8") as fh:
+    with gzip.open(FN, "wt", encoding="utf-8") as fh:
+        json.dump(res, fh, ensure_ascii=False)
+with gzip.open(FN, "wt", encoding="utf-8") as fh:
     json.dump(res, fh, ensure_ascii=False)

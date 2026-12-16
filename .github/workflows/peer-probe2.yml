@@ -12,6 +12,10 @@ jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -21,13 +25,29 @@ jobs:
       - name: 조회
         env:
           DART_API_KEY: ${{ secrets.DART_API_KEY }}
+          SHARD: ${{ matrix.shard }}
+          NSHARD: 8
         run: python -u scripts/ecm_probe.py
         timeout-minutes: 80
-      - name: 결과 저장(임시 브랜치)
+      - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
+        with:
+          name: part${{ matrix.shard }}
+          path: data/debug/ecm18/vote_${{ matrix.shard }}.json.gz
+  save:
+    needs: run
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: parts
+      - name: 결과 저장(임시 브랜치)
         run: |
+          mkdir -p data/debug/ecm18b && cp parts/*/*.json.gz data/debug/ecm18b/ || true
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f data/debug/ecm18
-          git commit -m "ECM 원문 조회 결과18" || true
+          git add -f data/debug/ecm18b
+          git commit -m "ECM 원문 조회 결과18b" || true
           git push
