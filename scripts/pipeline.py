@@ -218,10 +218,19 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print,
                     skipped.append({"name": name, "filed": iso(filed), "why": f"철회신고서 {wdt}"})
                     wd_offer.append({"name": name, "date": wdt, "row": row})
                     continue
-            if not row.get("band"):                      # 38·KIND 일정에 희망가가 없으면 신고서의 희망밴드(이노보테라퓨틱스: 38 목록에서 빠져 밴드가 비었음)
-                bdoc = (row.get("valuation") or {}).get("bandDoc")
-                if bdoc and len(bdoc) == 2 and bdoc[0] and bdoc[1] and 100 <= bdoc[0] <= bdoc[1]:
-                    row["band"] = list(bdoc)
+            # 희망밴드는 DART 증권신고서(최신 정정본) 값이 우선, 숫자가 깨졌거나 없으면 38·KIND 일정의 희망가
+            # (이노보테라퓨틱스: 38 목록에서 빠져 밴드가 비었음 / 제이앤티지: 38 21,000~26,000 vs 신고서 26,400~31,900)
+            bdoc = (row.get("valuation") or {}).get("bandDoc")
+            if (bdoc and len(bdoc) == 2 and all(isinstance(x, (int, float)) and x for x in bdoc)
+                    and 100 <= bdoc[0] < bdoc[1] <= bdoc[0] * 2):
+                bdoc = [int(bdoc[0]), int(bdoc[1])]
+                o_, b_ = row.get("offer"), row.get("band")
+                stale = o_ and b_ and b_[0] <= o_ <= b_[1] and not (bdoc[0] * 0.97 <= o_ <= bdoc[1] * 1.03)
+                if b_ and list(b_) != bdoc:
+                    log(f"  - {name}: 희망밴드 38 {b_} vs 신고서(DART) {bdoc} → " + ("확정 공모가가 38 밴드 안이라 38 유지" if stale else "신고서 값 사용"))
+                if not stale:
+                    row["band38"] = b_ if b_ and list(b_) != bdoc else None
+                    row["band"] = bdoc
             sh, bd = row.get("shares"), row.get("band")
             if sh and row["offer"]:                      # 공모금액 = 공모주식수 × 확정 공모가(38 금액은 희망가 하단 그대로인 경우가 있음)
                 row["amount"], row["amountHi"] = int(sh * row["offer"]), None

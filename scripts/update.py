@@ -508,6 +508,12 @@ def fill_result_dates(pipe, limit=80):
     log(f"[심사결과일] 비어 있던 {len(rows)}건 중 {len(filled)}건 채움(새로 읽음 {n_new}): {filled[:10]}")
 
 
+def sane_band(b):
+    """희망밴드 숫자가 온전한지: [하단, 상단], 100원 이상, 하단 < 상단 ≤ 하단 × 2 (닷밀 [1100, 13000]·[6000, 0]·[32000, 32000] 같은 깨진 값 제외)"""
+    return (isinstance(b, (list, tuple)) and len(b) == 2 and all(isinstance(x, (int, float)) and x for x in b)
+            and 100 <= b[0] < b[1] <= b[0] * 2)
+
+
 def fixed_fee(it, oa, rate):
     """'인수금액의 X%와 Y원 중 큰 금액' 같은 정액(최저) 수수료: 신고서 금액이 1천만원 단위로 딱 떨어지고,
     공모금액×수수료율보다 크며(15% 이내), 희망밴드 기준 공모금액×수수료율로도 설명되지 않으면 그 금액이 맞다."""
@@ -2068,19 +2074,40 @@ def main():
             det["lockup"] = tl_fix
             det["floatAtListing"] = next((p_["pct"] for p_ in tl_fix if p_["m"] == 0), det.get("floatAtListing"))
         it["floatAtListing"] = det.get("floatAtListing")
-        dd = det.get("demandDoc") or {}            # 38에 없을 때만 투자설명서 수요예측 결과로 채움
+        dd = det.get("demandDoc") or {}            # 수요예측 결과(기관경쟁률·확약비율)는 DART 투자설명서 값이 우선, 없을 때만 38
         if (dd.get("qty") or 0) < 1_000_000:       # 신청수량이 너무 적으면 다른 표(우리사주 등)를 읽은 것(LG씨엔에스) → 안 씀
             dd = {}
         for k_ in ("instComp", "commit"):
-            if dd.get(k_) is None:
+            v38, vd = it.get(k_), dd.get(k_)
+            if vd is None:
+                if v38 is not None:
+                    it[k_ + "Src"] = "38"
                 continue
-            if it.get(k_) is None:
-                it[k_] = dd[k_]
-                it[k_ + "Src"] = "투자설명서"
-            elif k_ == "instComp" and abs(it[k_] - dd[k_]) > max(1, 0.1 * it[k_]):
-                log(f"[점검] {it['name']} 기관경쟁률 38 {it[k_]} vs 투자설명서 {dd[k_]}")
+            if k_ == "commit" and vd == 0 and v38:  # 확약 행을 하나도 못 읽은 것(확약 0%) → 38 값 유지
+                log(f"[점검] {it['name']} 확약비율 투자설명서 0% (확약 행 못 읽음) → 38 {v38}% 유지")
+                it[k_ + "Src"] = "38"
+                continue
+            if v38 is not None and abs(v38 - vd) > max(1 if k_ == "instComp" else 0.5, 0.02 * v38):
+                log(f"[점검] {it['name']} {'기관경쟁률' if k_ == 'instComp' else '확약비율'} 38 {v38} → 투자설명서(DART) {vd}")
+                it[k_ + "38"] = v38
+            it[k_] = vd
+            it[k_ + "Src"] = "투자설명서"
         # 공모가 산정 근거(증권신고서 'Ⅳ. 인수인의 의견') → 상장완료 표에 바로 보이도록 요약
         v = valuation.sanitize(det.get("valuation")) or {}   # 비교회사 평균 = 적용 배수 재검증(제외 회사·기간 칸 정리)
+        bdoc_ = v.get("bandDoc")                            # 희망밴드도 DART 신고서(투자설명서) 값이 우선, 숫자가 깨졌으면 38
+        if sane_band(bdoc_) and not it.get("spac"):
+            b38, o_ = it.get("band"), it.get("offer")
+            bdoc_ = [int(bdoc_[0]), int(bdoc_[1])]
+            if b38 and list(b38) != bdoc_:
+                if o_ and sane_band(b38) and b38[0] <= o_ <= b38[1] and not (bdoc_[0] * 0.97 <= o_ <= bdoc_[1] * 1.03):
+                    # 확정 공모가가 38 밴드 안인데 문서 밴드 밖 = 정정 전(최초) 밴드를 읽은 것(이엘피 22,000~25,000 → 정정 17,000~20,000)
+                    log(f"[점검] {it['name']} 희망밴드 문서 {bdoc_}는 정정 전 값으로 보여 38 {b38} 유지")
+                    bdoc_ = None
+                else:
+                    log(f"[점검] {it['name']} 희망밴드 38 {b38} → 신고서(DART) {bdoc_}")
+            if bdoc_:
+                it["band"] = bdoc_
+                it["bandPos"] = band_pos(o_, bdoc_) if o_ else it.get("bandPos")
         fair = v.get("fairValue")
         disc_b = v.get("discountRange")
         bd = it.get("band") or v.get("bandDoc")
