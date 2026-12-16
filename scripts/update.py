@@ -686,6 +686,19 @@ def quality_pass(items, log=print):
                     pr = (r_amt - r_det) / (r_det / rd)
                     it["perfFeeRate"] = round(pr, 1) if abs(pr - round(pr, 1)) <= 0.03 else round(pr, 2)
                 it["uwFeeAmtDoc"] = amt_doc = base
+        pr_doc = it.get("perfFeeRate")
+        if uw_final and amt_doc and oa and rd and pr_doc and it.get("uwPerfFee") is None and 0.1 <= pr_doc <= 5:
+            # 인수인별 표가 없어도: 확정 합계 비율이 (신고서 기본 수수료율 + 신고서 성과수수료율) × (1 또는 1.03)과 맞고
+            # 기본 수수료율만으로는 안 맞음 = 확정 합계에 성과수수료가 더해진 것 → 기본 몫만 인수수수료로, 나머지는 성과수수료
+            # (영광와이케이엠씨 4.63% = (기본 3.0% + 성과 1.5%) × 1.03 → 3.09% + 성과)
+            r_amt = amt_doc / oa * 100
+            with_pf = min(abs(r_amt / ((rd + pr_doc) * m) - 1) for m in (1, 1.03))
+            base_only = min(abs(r_amt / (rd * m) - 1) for m in (1, 1.03))
+            if with_pf <= 0.012 and base_only > 0.05:
+                base = round(amt_doc * rd / (rd + pr_doc))
+                fx(it, "인수수수료(확정 합계에 신고서 성과수수료 포함)", amt_doc, base)
+                it["uwPerfFee"] = amt_doc - base
+                it["uwFeeAmtDoc"] = amt_doc = base
         if uw_final and amt_doc and oa and 0.2 <= amt_doc / oa * 100 <= 15:
             # 투자설명서 '인수대가에 관한 사항' 표의 확정 공모가 기준 합계(모든 인수인·모집+매출) = 실제 인수수수료 → 그대로 씀
             if amt_doc != (it.get("uwFee") or amt_doc):
