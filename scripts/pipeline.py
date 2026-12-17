@@ -134,6 +134,14 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print,
             ds, de = drange(r.get("수요예측일정"))
             ss, se = drange(r.get("청약일정"))
             ld = d(r.get("상장예정일"))
+            pay_d = d(r.get("납입일"))
+            # 정정신고서로 일정이 미뤄졌는데 KIND 납입일·상장예정일은 옛 일정 그대로인 경우(피지티 2026-12: 청약 2027-01-26인데 상장예정 2026-12-29)
+            # → 청약(없으면 수요예측) 시작보다 앞선 납입일·상장예정일은 비움(남겨 두면 '상장예정일 지남'으로 공모 진행에서 빠짐)
+            first_ev = ss or ds
+            if first_ev and ld and ld < first_ev:
+                ld = None
+            if first_ev and pay_d and pay_d < first_ev:
+                pay_d = None
             for k in name_keys(name):
                 filed_names.setdefault(k, []).append(filed or ds or ss)
             if sp and ld and ld <= today:            # 상장까지 끝난 스팩 → 상장완료(SPAC) 목록
@@ -185,7 +193,7 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print,
             sub_comp = num(sc) if re.search(r"\d", sc) else None
             row = {
                 "name": name, "filed": iso(filed), "demand": [iso(ds), iso(de)], "sub": [iso(ss), iso(se)],
-                "pay": iso(d(r.get("납입일"))), "listDate": iso(ld), "stage": stage,
+                "pay": iso(pay_d), "listDate": iso(ld), "stage": stage,
                 "offer": int(offer) if offer else None,
                 "amount": int(amt * 1e6) if amt else None,
                 "uw": str(r.get("상장주선인") or "").strip() or None,

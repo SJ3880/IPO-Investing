@@ -903,7 +903,8 @@ def listing_track(plain):
             continue
         for m in SELF.finditer(snt):
             clause = snt[m.start(): m.start() + 220]      # '당사는 …' 뒤쪽만 본다
-            clause = re.sub(r"\([^)]*\)", "", clause)       # 괄호 안 규정 설명 제거
+            for _ in range(3):                                # 괄호 안 규정 설명 제거(겹괄호까지: '(이크레더블, 한국산업기술기획평가원(KEIT))')
+                clause = re.sub(r"\([^()]*\)", "", clause)
             if NEG.search(clause) or OTHER_CO.search(clause) or RULE_TXT.search(snt[m.start():].strip()) or not any(k in clause for k in ("상장", "특례", "요건", "평가", "추천")):
                 continue
             for name, rx in TRACKS:
@@ -1276,14 +1277,16 @@ def demand_from_doc(tables, plain):
             best = (tot, lock)                  # 정정 전·후가 같이 있으면 뒤의 표(정정 후)
     if not best:
         return None
+    src = "row" if comp is not None else None
     if comp is None:
         ms = list(_DM_ALLOC.finditer(re.sub(r"\s+", " ", plain)))
         if ms:
             a = int((ms[-1].group(2) or ms[-1].group(1)).replace(",", ""))
             if a > 0:
                 comp = round(best[0] / a, 2)
+                src = "alloc"                   # 신청수량 ÷ 신고서상 기관 배정 주식수(범위면 큰 값) → 실제 배정과 다를 수 있는 추정치
     return {"instComp": comp if comp and 0.1 <= comp < 5000 else None,
-            "commit": round(best[1] / best[0] * 100, 2), "qty": best[0]}
+            "commit": round(best[1] / best[0] * 100, 2), "qty": best[0], "compSrc": src}
 
 
 def analyze_document(xml_text):

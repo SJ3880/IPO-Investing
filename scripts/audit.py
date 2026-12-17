@@ -30,6 +30,8 @@ CMP = {   # 비교해서 기록할 값: 이름 → 꺼내는 방법
     "신고서 번호": lambda d: d.get("rcpNo"),
     "상장예정주식수": lambda d: d.get("totalShares"),
     "공모주식수": lambda d: d.get("shares"),
+    "기관경쟁률(투자설명서)": lambda d: (d.get("demandDoc") or {}).get("instComp"),
+    "확약비율(투자설명서)": lambda d: (d.get("demandDoc") or {}).get("commit"),
     "공모금액": lambda d: d.get("amount"),
     "상장일 유통가능(%)": lambda d: d.get("floatAtListing"),
     "구주매출(%)": lambda d: d.get("oldShareRatio"),
@@ -175,6 +177,8 @@ def main():
                 if k in fresh:
                     det[k] = fresh[k]
             runlog["changed"].append({"name": name, "code": code, "listed": it["listed"], "diffs": diffs})
+        if fresh.get("demandDoc"):                # 수요예측 결과(경쟁률 계산 방식 compSrc 포함)는 값이 같아도 새로 읽은 것으로 갱신
+            det["demandDoc"] = fresh["demandDoc"]
         det["auditAt"] = date.today().isoformat()
         p.write_text(json.dumps(det, ensure_ascii=False, separators=(",", ":")), "utf-8")
         time.sleep(0.2)

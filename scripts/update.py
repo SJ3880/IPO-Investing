@@ -2087,6 +2087,14 @@ def main():
                 log(f"[점검] {it['name']} 확약비율 투자설명서 0% (확약 행 못 읽음) → 38 {v38}% 유지")
                 it[k_ + "Src"] = "38"
                 continue
+            if (k_ == "instComp" and v38 is not None and dd.get("compSrc") != "row"
+                    and abs(v38 - vd) > 0.05 * v38):
+                # 투자설명서에 '경쟁률' 행이 없어 신청수량 ÷ 신고서상 기관 배정주식수(범위면 최대)로 계산한 값 → 실제 배정 기준인 38(회사 발표) 유지
+                # (2026-12-17: 알지노믹스 38 1,871 vs 계산 849, 필에너지 1,812 vs 1,275 — 계산 분모가 배정 범위 상단이라 낮게/높게 나옴)
+                log(f"[점검] {it['name']} 기관경쟁률 투자설명서 계산값 {vd}(배정주식수 기준 추정) vs 38 {v38} → 38 유지")
+                it["instCompDoc"] = vd
+                it[k_ + "Src"] = "38"
+                continue
             if v38 is not None and abs(v38 - vd) > max(1 if k_ == "instComp" else 0.5, 0.02 * v38):
                 log(f"[점검] {it['name']} {'기관경쟁률' if k_ == 'instComp' else '확약비율'} 38 {v38} → 투자설명서(DART) {vd}")
                 it[k_ + "38"] = v38
