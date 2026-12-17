@@ -254,6 +254,8 @@ footer details{margin-bottom:12px}
     <a href="#offering" data-v="offering">수요예측·청약<span class="n" id="n-offering">–</span></a>
     <a href="#listed" data-v="listed">상장완료<span class="n" id="n-listed">–</span></a>
     <a href="#withdrawn" data-v="withdrawn">철회·미승인<span class="n" id="n-withdrawn">–</span></a>
+    <a href="#comps" data-v="comps">유사 딜 찾기</a>
+    <a href="#league" data-v="league">주관사 순위</a>
   </nav>
 
   <!-- 한눈에 -->
@@ -328,6 +330,64 @@ footer details{margin-bottom:12px}
       </table>
     </div></div>
     <p class="note" id="tabnote"></p>
+  </section>
+
+  <!-- 유사 딜 찾기 -->
+  <section class="view" id="v-comps">
+    <div class="card">
+      <h4 style="margin:0 0 4px">유사 딜 찾기 <span class="mu" style="font-weight:400;font-size:12px">· 조건이 비슷한 과거 공모를 모아 중앙값·평균을 냅니다</span></h4>
+      <p class="note" style="margin:0 0 10px">업종 키워드는 업종명·주요 제품에서 찾습니다(쉼표로 여러 개 = 하나라도 맞으면 포함). 아래 표에서 체크를 풀면 그 딜은 통계에서 빠집니다.</p>
+      <div class="bar" style="margin-bottom:6px">
+        <input type="search" id="cQ" placeholder="업종·제품 키워드 (예: 반도체, 2차전지, 의료기기)">
+        <select id="cSec" title="업종(통계청 분류)" style="max-width:100%;min-width:0;flex:1 1 220px"><option value="">업종(분류) 전체</option></select>
+      </div>
+      <div class="bar" style="margin-bottom:0">
+        <select id="cPer" title="상장 시기"><option value="1">최근 1년</option><option value="2">최근 2년</option><option value="3" selected>최근 3년</option><option value="5">최근 5년</option><option value="99">2015년~ 전체</option></select>
+        <select id="cMk"><option value="">시장 전체</option><option>코스닥</option><option>코스피</option></select>
+        <select id="cTr" title="상장트랙"><option value="">상장트랙 전체</option><option value="일반">일반</option><option value="*기술">기술특례 전체</option><option value="기술특례(기술평가)">└ 기술평가</option><option value="기술특례(소부장)">└ 소부장</option><option value="기술특례(사업모델)">└ 사업모델</option><option value="성장성 추천">성장성 추천</option><option value="이익미실현(테슬라)">이익미실현(테슬라)</option></select>
+        <select id="cVm" title="공모가 평가방법"><option value="">평가방법 전체</option><option>PER</option><option>EV/EBITDA</option><option>PSR</option><option>PBR</option><option value="*기타">기타</option></select>
+        <select id="cTy" title="상장유형"><option value="new">신규상장만</option><option value="all">이전상장(코넥스 등) 포함</option></select>
+        <label class="mu" style="font-size:13px">공모금액 <input type="number" id="cAmin" placeholder="최소"> ~ <input type="number" id="cAmax" placeholder="최대"> 억</label>
+        <label class="mu" style="font-size:13px">공모 시총 <input type="number" id="cMmin" placeholder="최소"> ~ <input type="number" id="cMmax" placeholder="최대"> 억</label>
+        <div class="seg"><button id="cReset">조건 초기화</button></div>
+      </div>
+    </div>
+    <div class="kw" id="cStats" style="margin:12px 0"></div>
+    <div class="tabletools">
+      <span id="cCount"></span>
+      <div class="seg"><button id="cAll">전체 체크</button></div>
+      <div class="seg"><button id="cXls">⬇ 이 결과 엑셀로</button></div>
+    </div>
+    <div class="panel"><div class="scroll">
+      <table class="list" id="cTable"><thead><tr id="cHead"></tr></thead><tbody id="cBody"></tbody></table>
+    </div></div>
+    <p class="note">공모 시총 = 확정공모가 × 상장예정주식수. 공모할인율·적용배수 = 증권신고서 ‘공모가격 결정방법’. 확정가 위치 = 확정공모가와 희망밴드 비교. 확약비율 = 수요예측 의무보유 확약 비율. 수익률은 모두 공모가 대비 종가(초일 = 상장일 종가, 1·3·6개월 = 그 기간이 지난 날 종가, 무상증자·액면분할은 수정주가 반영). 인수수수료 = 성과수수료 제외 기본 수수료율. 스팩합병·SPAC 자체 상장은 제외. 행을 누르면 상세가 열립니다.</p>
+  </section>
+
+  <!-- 주관사 순위 -->
+  <section class="view" id="v-league">
+    <div class="bar">
+      <select id="lgPer" title="기간"></select>
+      <select id="lgMk"><option value="">시장 전체</option><option>코스닥</option><option>코스피</option></select>
+      <select id="lgBy" title="순위 기준"><option value="n">순위: 건수</option><option value="amt">순위: 공모금액</option><option value="fee">순위: 인수수수료</option></select>
+      <select id="lgAlloc" title="공동주관 딜 금액 배분"><option value="eq">공동주관 = 금액 균등 배분</option><option value="full">공동주관 = 각사 전액 인정</option></select>
+      <label class="mu" style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="lgSpac"> SPAC 상장 포함</label>
+      <label class="mu" style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="lgTr" checked> 이전상장(공모) 포함</label>
+      <label class="mu" style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="lgMg"> 스팩합병 포함(건수만)</label>
+      <div class="seg"><button id="lgXls">⬇ 엑셀로</button></div>
+    </div>
+    <div class="kw" id="lgStats" style="margin-bottom:12px"></div>
+    <div class="panel"><div class="scroll">
+      <table class="list" id="lgTable"><thead><tr id="lgHead"></tr></thead><tbody id="lgBody"></tbody></table>
+    </div></div>
+    <div id="lgDeals"></div>
+    <div class="card" style="margin-top:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <h4 style="margin:0">연도별 추이 <span class="mu" style="font-weight:400;font-size:12px" id="lgYrSub"></span></h4>
+      </div>
+      <div class="scroll" style="margin-top:8px"><table class="list" id="lgYear"></table></div>
+    </div>
+    <p class="note">주관사 = 증권신고서상 대표·공동주관회사(인수단만 참여한 경우는 ‘인수단 참여’ 열에 따로 셈). 공동주관 딜의 공모금액·인수수수료는 기본적으로 주관사 수로 똑같이 나눴습니다(실제 인수비율과 다를 수 있음, 위에서 ‘각사 전액 인정’으로 바꿀 수 있음). 인수수수료 = 성과수수료 제외 기본 수수료 총액(증권신고서). 회사명은 현재 사명으로 합산: 대우·미래에셋대우→미래에셋, 하나대투·하나금융투자→하나, 현대증권·KB투자증권→KB, HMC→현대차, 동부·DB금융투자→DB, 하이투자→iM, 이베스트→LS, KTB→다올, 신한금융투자→신한투자, LIG→케이프. 스팩합병 상장은 공모가 아니어서 기본 제외(‘스팩합병 포함’을 켜면 합병 주관 건수만 더함, 금액·수수료는 0). 행을 누르면 그 회사의 딜 목록이 아래에 나옵니다.</p>
   </section>
 
   <footer>
@@ -825,12 +885,15 @@ function drawMonthly(){
 
 /* ---------- 탭 이동 ---------- */
 function setView(v){
-  if (!TABS[v] && v !== 'overview') v = 'overview';
+  const SPECIAL = ['overview', 'comps', 'league'];
+  if (!TABS[v] && !SPECIAL.includes(v)) v = 'overview';
   VIEW = v; sortKey = null; sortDir = -1; closeDetail();
   document.querySelectorAll('#tabbar a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
   $('#v-overview').classList.toggle('on', v === 'overview');
-  $('#v-list').classList.toggle('on', v !== 'overview');
-  if (v === 'overview') renderOverview(); else { fillYears(); renderList(); }
+  $('#v-comps').classList.toggle('on', v === 'comps');
+  $('#v-league').classList.toggle('on', v === 'league');
+  $('#v-list').classList.toggle('on', !SPECIAL.includes(v));
+  if (v === 'overview') renderOverview(); else if (v === 'comps') renderComps(); else if (v === 'league') renderLeague(); else { fillYears(); renderList(); }
 }
 function fillYears(){
   const cur = $('#yr').dataset.init ? $('#yr').value : '', ys = [];
@@ -1388,6 +1451,351 @@ async function downloadExcel(){
   btn.disabled = false; btn.textContent = label;
 }
 $('#xlsBtn').addEventListener('click', downloadExcel);
+
+/* ================= 공통: 통계·엑셀 도우미 ================= */
+const stMed = a => { a = a.filter(v => v != null && isFinite(v)).sort((x, y) => x - y); if (!a.length) return null;
+  const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
+const stAvg = a => { a = a.filter(v => v != null && isFinite(v)); return a.length ? a.reduce((s, v) => s + v, 0) / a.length : null; };
+const stCnt = a => a.filter(v => v != null && isFinite(v)).length;
+const kcard = (t, v, d, tip) => `<div class="k"${tip ? ` title="${esc(tip)}"` : ''}><div class="t">${t}</div><div class="v">${v}</div>${d ? `<div class="d">${d}</div>` : ''}</div>`;
+const fixBand = x => {          // 확정공모가의 밴드 위치: 2=상단 초과, 1=상단, 0=밴드 안, -1=하단, -2=하단 미달
+  if (!x.band || !x.band[0] || !x.offer) return null;
+  return x.offer > x.band[1] ? 2 : x.offer === x.band[1] ? 1 : x.offer > x.band[0] ? 0 : x.offer === x.band[0] ? -1 : -2; };
+const BAND_T = {2: '상단 초과', 1: '상단', 0: '밴드 안', '-1': '하단', '-2': '하단 미달'};
+async function xlsQuick(fname, sheets){
+  const ExcelJS = await loadExcelJS();
+  const wb = new ExcelJS.Workbook(); wb.creator = 'IPO 동향 분석'; wb.created = new Date();
+  const FONT = 'Malgun Gothic', NAVY = 'FF1F3A5F', ZEBRA = 'FFF5F7FA', LINE = 'FFE3E7ED';
+  for (const S of sheets){
+    const ws = wb.addWorksheet(S.name, { views: [{ showGridLines: false }] });
+    ws.columns = S.cols.map(c => ({ width: c[3] || 12 }));
+    let r = 1;
+    const put = (txt, font) => { ws.mergeCells(r, 1, r, Math.min(S.cols.length, 10)); const c = ws.getCell(r, 1); c.value = txt; c.font = { name: FONT, ...font }; r++; };
+    put(S.title, { size: 14, bold: true, color: { argb: NAVY } });
+    (S.sub || []).forEach(s => put(s, { size: 9, color: { argb: 'FF6B7280' } }));
+    if (S.pre && S.pre.length){
+      r++;
+      S.pre.forEach(([l, v]) => { const a = ws.getCell(r, 1), b = ws.getCell(r, 2);
+        a.value = l; a.font = { name: FONT, size: 10, bold: true }; ws.mergeCells(r, 2, r, Math.min(S.cols.length, 8));
+        b.value = v; b.font = { name: FONT, size: 10 }; r++; });
+    }
+    r++;
+    const hr = ws.getRow(r); hr.height = 30; const head = r;
+    S.cols.forEach((c, i) => { const cell = hr.getCell(i + 1); cell.value = c[0];
+      cell.font = { name: FONT, size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } };
+      cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }; });
+    S.rows.forEach((x, ri) => {
+      const row = ws.getRow(head + 1 + ri);
+      S.cols.forEach((c, i) => { let v; try { v = c[1](x); } catch (e) { v = null; }
+        const cell = row.getCell(i + 1); cell.value = v == null || v === '' ? null : v;
+        cell.font = { name: FONT, size: 10, ...(S.bold && S.bold(x) ? { bold: true, color: { argb: 'FF0B7A5A' } } : {}) };
+        if (c[2]) cell.numFmt = c[2];
+        cell.alignment = { vertical: 'middle', horizontal: c[2] ? (c[2] === F.date ? 'center' : 'right') : 'left' };
+        cell.border = { bottom: { style: 'thin', color: { argb: LINE } } };
+        if (ri % 2) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: ZEBRA } }; });
+    });
+    ws.views = [{ state: 'frozen', ySplit: head, xSplit: S.freeze || 0, showGridLines: false }];
+    if (S.rows.length) ws.autoFilter = { from: { row: head, column: 1 }, to: { row: head + S.rows.length, column: S.cols.length } };
+  }
+  const buf = await wb.xlsx.writeBuffer();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  a.download = fname; document.body.appendChild(a); a.click();
+  setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 4000);
+}
+async function xlsBtnRun(btn, fn){
+  const label = btn.textContent; btn.disabled = true; btn.textContent = '만드는 중…';
+  try { await fn(); btn.textContent = label; }
+  catch (e) { console.log('[엑셀] 실패', e); btn.textContent = '실패 – 다시 시도'; setTimeout(() => { btn.textContent = label; }, 3000); }
+  btn.disabled = false;
+}
+const XDAY = () => (PIPE.updated || META.updated || new Date().toISOString()).slice(0, 10);
+
+/* ================= 유사 딜 찾기 ================= */
+const C_EX = new Set();                     // 통계에서 뺀 딜(code)
+let cSort = { k: 'listed', d: -1 }, C_INIT = false;
+const cDeals = () => DATA.filter(x => !x.spac && x.offer && x.offerAmount && x.listed);
+function cInit(){
+  if (C_INIT) return; C_INIT = true;
+  const cnt = {}; cDeals().forEach(x => { if (x.sector) cnt[x.sector] = (cnt[x.sector] || 0) + 1; });
+  $('#cSec').innerHTML = '<option value="">업종(분류) 전체</option>' +
+    Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || a.localeCompare(b)).map(s => `<option value="${esc(s)}">${esc(s)} (${cnt[s]})</option>`).join('');
+  ['#cQ', '#cSec', '#cPer', '#cMk', '#cTr', '#cVm', '#cTy', '#cAmin', '#cAmax', '#cMmin', '#cMmax'].forEach(s => $(s).addEventListener('input', renderComps));
+  $('#cReset').onclick = () => { $('#cQ').value = ''; $('#cSec').value = ''; $('#cPer').value = '3'; ['#cMk', '#cTr', '#cVm'].forEach(s => $(s).value = '');
+    $('#cTy').value = 'new'; ['#cAmin', '#cAmax', '#cMmin', '#cMmax'].forEach(s => $(s).value = ''); C_EX.clear(); renderComps(); };
+  $('#cAll').onclick = () => { C_EX.clear(); renderComps(); };
+  $('#cHead').addEventListener('click', e => { const th = e.target.closest('th[data-k]'); if (!th) return;
+    const k = th.dataset.k; cSort = { k, d: cSort.k === k ? -cSort.d : (k === 'name' ? 1 : -1) }; renderComps(); });
+  $('#cBody').addEventListener('click', e => {
+    const cb = e.target.closest('input[data-x]');
+    if (cb){ e.stopPropagation(); cb.checked ? C_EX.delete(cb.dataset.x) : C_EX.add(cb.dataset.x); renderComps(); return; }
+    if (e.target.closest('td.ck')) return;
+    const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+    $('#dUp').hidden = true; $('#dListed').hidden = false; openDetail(tr.dataset.id);
+  });
+  $('#cXls').onclick = () => xlsBtnRun($('#cXls'), compsExcel);
+}
+function compsRows(){
+  const kws = $('#cQ').value.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+  const sec = $('#cSec').value, mk = $('#cMk').value, tr = $('#cTr').value, vm = $('#cVm').value, ty = $('#cTy').value;
+  const yrs = +$('#cPer').value, num = s => $(s).value === '' ? null : +$(s).value * 1e8;
+  const amin = num('#cAmin'), amax = num('#cAmax'), mmin = num('#cMmin'), mmax = num('#cMmax');
+  return cDeals().filter(x =>
+    (!kws.length || kws.some(k => [x.name, x.sector, x.product].join(' ').toLowerCase().includes(k))) &&
+    (!sec || x.sector === sec) && (!mk || x.market === mk) &&
+    (!tr || (tr === '*기술' ? /^기술특례/.test(x.track || '') : x.track === tr)) &&
+    (!vm || (vm === '*기타' ? x.valMethod && !['PER', 'EV/EBITDA', 'PSR', 'PBR'].includes(x.valMethod) : x.valMethod === vm)) &&
+    (ty === 'all' || x.listType === '신규상장') &&
+    (yrs >= 99 || -daysTo(x.listed) <= yrs * 365.25) &&
+    (amin == null || x.offerAmount >= amin) && (amax == null || x.offerAmount <= amax) &&
+    (mmin == null || (x.marcapAtOffer && x.marcapAtOffer >= mmin)) && (mmax == null || (x.marcapAtOffer && x.marcapAtOffer <= mmax)));
+}
+const C_COLS = [
+  {k: 'ck', t: '통계', l: 1, r: x => `<input type="checkbox" data-x="${esc(x.code)}"${C_EX.has(x.code) ? '' : ' checked'}>`},
+  {k: 'name', t: '회사', l: 1, r: x => `<span class="nm">${esc(x.name)}</span><span class="sc">${esc(x.sector || '')}</span>`},
+  {k: 'listed', t: '상장일', l: 1, r: x => yd(x.listed)},
+  {k: 'market', t: '시장', l: 1},
+  {k: 'track', t: '트랙', l: 1, r: x => esc(x.track || '–') + (/기술/.test(x.track || '') && TG(x.techGrades) ? `<div class="mu" style="font-size:12px">${esc(gradeText(x.techGrades))}</div>` : '')},
+  {k: 'uwMain', t: '주관사', l: 1, r: x => esc(uwS(x.uwLead && x.uwLead.length ? x.uwLead : x.underwriters) || '–')},
+  {k: 'offerAmount', t: '공모금액', r: x => eok(x.offerAmount)},
+  {k: 'marcapAtOffer', t: '공모 시총', r: x => eok(x.marcapAtOffer)},
+  {k: 'valMult', t: '평가방법·배수', r: x => x.valMult ? `${f2(x.valMult)}배<div class="mu" style="font-size:12px">${esc(x.valMethod || '')}</div>` : '<span class="mu">–</span>'},
+  {k: 'discOffer', t: '공모할인율', r: x => x.discOffer != null ? f2(x.discOffer) + '%' : '<span class="mu">–</span>'},
+  {k: 'fixBand', t: '확정가 위치', r: x => { const b = fixBand(x); return b == null ? '<span class="mu">–</span>'
+    : `<span class="${b > 0 ? 'up' : b < 0 ? 'dn' : ''}">${BAND_T[b]}</span><div class="mu" style="font-size:12px">${fmt(x.band[0])}~${fmt(x.band[1])} → ${fmt(x.offer)}</div>`; }},
+  {k: 'instComp', t: '기관경쟁률', r: x => x.instComp ? fmt(x.instComp) + ':1' : '<span class="mu">–</span>'},
+  {k: 'commit', t: '확약비율', r: x => x.commit != null ? f2(x.commit) + '%' : '<span class="mu">–</span>'},
+  {k: 'openVsOffer', t: '시초가', r: x => pct(x.openVsOffer)},
+  {k: 'firstDayRet', t: '초일', r: x => pct(x.firstDayRet)},
+  {k: 'ret1m', t: '1개월', r: x => hz(x, 'ret1m')},
+  {k: 'ret3m', t: '3개월', r: x => hz(x, 'ret3m')},
+  {k: 'ret6m', t: '6개월', r: x => hz(x, 'ret6m')},
+  {k: 'retVsOffer', t: '현재(공모가 대비)', r: x => pct(x.retVsOffer)},
+  {k: 'feeRate', t: '인수수수료율', r: x => x.feeRate != null ? f2(x.feeRate) + '%' : '<span class="mu">–</span>'},
+];
+function renderComps(){
+  cInit();
+  const all = compsRows(), use = all.filter(x => !C_EX.has(x.code));
+  // 통계 카드
+  const P = (a, f = pct) => { const m = stMed(a); return m == null ? '<span class="mu">–</span>' : f(m); };
+  const A = (a, f) => { const m = stAvg(a); return m == null ? '' : '평균 ' + f(m) + ` · ${stCnt(a)}건`; };
+  const pctT = v => (v > 0 ? '+' : '') + v.toFixed(1) + '%', pT = v => f2(Math.round(v * 100) / 100) + '%';
+  const meth = {}; use.forEach(x => { if (x.valMult && x.valMethod) (meth[x.valMethod] = meth[x.valMethod] || []).push(x.valMult); });
+  const mk = Object.keys(meth).sort((a, b) => meth[b].length - meth[a].length);
+  const bands = use.map(fixBand).filter(v => v != null);
+  const bshare = f => bands.length ? Math.round(bands.filter(f).length / bands.length * 100) + '%' : '–';
+  const pos = use.filter(x => x.retVsOffer != null);
+  $('#cStats').innerHTML = !use.length ? kcard('해당 딜', '0건', '조건을 넓혀 보세요') :
+    kcard('해당 딜', `${use.length}건`, all.length > use.length ? `전체 ${all.length}건 중 ${all.length - use.length}건 제외` : `${yd(use.map(x => x.listed).sort()[0])} ~ ${yd(use.map(x => x.listed).sort().slice(-1)[0])}`) +
+    kcard('공모금액 (중앙값)', eok(stMed(use.map(x => x.offerAmount))), A(use.map(x => x.offerAmount), eok)) +
+    kcard('공모 시총 (중앙값)', eok(stMed(use.map(x => x.marcapAtOffer))), A(use.map(x => x.marcapAtOffer), eok)) +
+    (mk.length ? kcard(`적용 ${esc(mk[0])} (중앙값)`, f2(Math.round(stMed(meth[mk[0]]) * 100) / 100) + '배',
+      `평균 ${f2(Math.round(stAvg(meth[mk[0]]) * 100) / 100)}배 · ${meth[mk[0]].length}건`,
+      mk.map(m => `${m}: 중앙값 ${f2(Math.round(stMed(meth[m]) * 100) / 100)}배 (${meth[m].length}건)`).join(' / ')) : kcard('적용 배수', '<span class="mu">–</span>')) +
+    kcard('공모할인율 (중앙값)', P(use.map(x => x.discOffer), pT), A(use.map(x => x.discOffer), pT)) +
+    kcard('확정가 밴드 상단 이상', bshare(b => b > 0), `하단 이하 ${bshare(b => b < 0)} · ${bands.length}건`) +
+    kcard('기관경쟁률 (중앙값)', P(use.map(x => x.instComp), v => fmt(v) + ':1'), A(use.map(x => x.instComp), v => fmt(v) + ':1')) +
+    kcard('확약비율 (중앙값)', P(use.map(x => x.commit), pT), A(use.map(x => x.commit), pT)) +
+    kcard('시초가 (공모가 대비)', P(use.map(x => x.openVsOffer)), A(use.map(x => x.openVsOffer), pctT)) +
+    kcard('초일 종가', P(use.map(x => x.firstDayRet)), A(use.map(x => x.firstDayRet), pctT)) +
+    kcard('1개월', P(use.map(x => x.ret1m)), A(use.map(x => x.ret1m), pctT)) +
+    kcard('3개월', P(use.map(x => x.ret3m)), A(use.map(x => x.ret3m), pctT)) +
+    kcard('6개월', P(use.map(x => x.ret6m)), A(use.map(x => x.ret6m), pctT)) +
+    kcard('현재 (공모가 대비)', P(use.map(x => x.retVsOffer)), pos.length ? `공모가 위 ${Math.round(pos.filter(x => x.retVsOffer > 0).length / pos.length * 100)}% · ${pos.length}건` : '') +
+    kcard('인수수수료율 (중앙값)', P(use.map(x => x.feeRate), pT), A(use.map(x => x.feeRate), pT));
+  // 표
+  const sv = x => cSort.k === 'fixBand' ? fixBand(x) : cSort.k === 'uwMain' ? uwS(x.uwLead || x.underwriters) : x[cSort.k];
+  const rows = all.slice().sort((a, b) => { const p = sv(a), q = sv(b); if (p == null) return 1; if (q == null) return -1; return (p > q ? 1 : p < q ? -1 : 0) * cSort.d; });
+  $('#cHead').innerHTML = C_COLS.map(c => `<th class="${c.l ? 'l' : ''}${c.k === 'name' ? ' stk' : ''}"${c.k === 'ck' ? '' : ` data-k="${c.k}"`}>${c.t}${cSort.k === c.k ? (cSort.d > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('');
+  $('#cBody').innerHTML = rows.length ? rows.map(x => `<tr data-id="${esc(x.code)}"${C_EX.has(x.code) ? ' style="opacity:.45"' : ''}>${C_COLS.map(c =>
+    `<td class="${c.l ? 'l' : ''}${c.k === 'name' ? ' stk' : ''}${c.k === 'ck' ? ' ck' : ''}">${c.r ? c.r(x) : esc(x[c.k] ?? '–')}</td>`).join('')}</tr>`).join('')
+    : `<tr><td colspan="${C_COLS.length}" class="empty">조건에 맞는 딜이 없습니다.</td></tr>`;
+  $('#cCount').textContent = `${all.length}건 · 통계 반영 ${use.length}건`;
+}
+function compsCond(){
+  const sel = s => { const o = $(s).selectedOptions[0]; return o ? o.textContent.replace(/^└\s*/, '') : ''; };
+  const c = [sel('#cPer'), sel('#cMk'), sel('#cTr'), sel('#cVm'), sel('#cTy')];
+  if ($('#cQ').value.trim()) c.unshift('키워드: ' + $('#cQ').value.trim());
+  if ($('#cSec').value) c.unshift('업종: ' + $('#cSec').value);
+  if ($('#cAmin').value || $('#cAmax').value) c.push(`공모금액 ${$('#cAmin').value || '0'}~${$('#cAmax').value || ''}억`);
+  if ($('#cMmin').value || $('#cMmax').value) c.push(`공모 시총 ${$('#cMmin').value || '0'}~${$('#cMmax').value || ''}억`);
+  return c.join(' · ');
+}
+async function compsExcel(){
+  const all = compsRows(), use = all.filter(x => !C_EX.has(x.code));
+  const pre = [], m = (l, a, f) => { const md = stMed(a), av = stAvg(a); pre.push([l, md == null ? '–' : `중앙값 ${f(md)} / 평균 ${f(av)} (${stCnt(a)}건)`]); };
+  const pT = v => (Math.round(v * 100) / 100).toLocaleString('ko-KR') + '%', eT = v => Math.round(v / 1e8).toLocaleString('ko-KR') + '억';
+  pre.push(['조건', compsCond()], ['통계 반영', `${use.length}건 (전체 ${all.length}건)`]);
+  m('공모금액', use.map(x => x.offerAmount), eT); m('공모 시총', use.map(x => x.marcapAtOffer), eT);
+  const meth = {}; use.forEach(x => { if (x.valMult && x.valMethod) (meth[x.valMethod] = meth[x.valMethod] || []).push(x.valMult); });
+  Object.keys(meth).sort((a, b) => meth[b].length - meth[a].length).forEach(k => m('적용 ' + k, meth[k], v => (Math.round(v * 100) / 100) + '배'));
+  m('공모할인율', use.map(x => x.discOffer), pT);
+  const bands = use.map(fixBand).filter(v => v != null);
+  pre.push(['확정가 위치', bands.length ? `상단 이상 ${Math.round(bands.filter(b => b > 0).length / bands.length * 100)}% / 하단 이하 ${Math.round(bands.filter(b => b < 0).length / bands.length * 100)}% (${bands.length}건)` : '–']);
+  m('기관경쟁률', use.map(x => x.instComp), v => Math.round(v).toLocaleString('ko-KR') + ':1'); m('확약비율', use.map(x => x.commit), pT);
+  [['시초가(공모가 대비)', 'openVsOffer'], ['초일 종가', 'firstDayRet'], ['1개월', 'ret1m'], ['3개월', 'ret3m'], ['6개월', 'ret6m'], ['현재(공모가 대비)', 'retVsOffer']]
+    .forEach(([l, k]) => m(l, use.map(x => x[k]), pT));
+  m('인수수수료율', use.map(x => x.feeRate), pT);
+  const cols = [
+    ['통계 반영', x => C_EX.has(x.code) ? '제외' : 'O', null, 8], ['회사', x => x.name, null, 20], ['업종', x => x.sector, null, 24], ['주요 제품', x => x.product, null, 30],
+    ['상장일', x => XD(x.listed), F.date, 11], ['시장', x => x.market, null, 7], ['상장트랙', x => x.track, null, 16],
+    ['기술평가 등급', x => gradeText(x.techGrades) || null, null, 10],
+    ['주관사', x => uwS(x.uwLead && x.uwLead.length ? x.uwLead : x.underwriters), null, 16],
+    ['공모금액(억)', x => XE(x.offerAmount), F.eok, 11], ['공모 시총(억)', x => XE(x.marcapAtOffer), F.eok, 11],
+    ['평가방법', x => x.valMethod, null, 10], ['적용배수', x => XN(x.valMult), F.x, 9], ['공모할인율', x => XP(x.discOffer), F.pct, 10],
+    ['희망밴드 하단', x => x.band ? x.band[0] : null, F.int, 11], ['희망밴드 상단', x => x.band ? x.band[1] : null, F.int, 11], ['확정공모가', x => x.offer, F.int, 10],
+    ['확정가 위치', x => { const b = fixBand(x); return b == null ? null : BAND_T[b]; }, null, 10],
+    ['기관경쟁률', x => XN(x.instComp), F.ratio, 11], ['확약비율', x => XP(x.commit), F.pct, 9],
+    ['시초가(공모가 대비)', x => XP(x.openVsOffer), F.pct, 11], ['초일', x => XP(x.firstDayRet), F.pct, 9], ['1개월', x => XP(x.ret1m), F.pct, 9],
+    ['3개월', x => XP(x.ret3m), F.pct, 9], ['6개월', x => XP(x.ret6m), F.pct, 9], ['현재(공모가 대비)', x => XP(x.retVsOffer), F.pct, 11],
+    ['인수수수료율', x => XP(x.feeRate), F.pct, 10], ['증권신고서', x => dartLink(x.rcpNo), null, 9],
+  ];
+  const rows = all.slice().sort((a, b) => String(b.listed).localeCompare(String(a.listed)));
+  await xlsQuick(`유사딜_${XDAY()}.xlsx`, [{ name: '유사 딜', title: `유사 딜 찾기 (${all.length}건)`, freeze: 2,
+    sub: [`기준 ${PIPE.updated || META.updated || ''} (KST) · 출처 KIND·DART·KRX · 수익률은 공모가 대비 종가`], pre, cols, rows }]);
+}
+
+/* ================= 주관사 순위 ================= */
+const LG_FULL = {한투: '한국투자증권', NH: 'NH투자증권', 미래: '미래에셋증권', '미래(대우)': '미래에셋증권', KB: 'KB증권', 삼성: '삼성증권', 하나: '하나증권',
+  키움: '키움증권', 대신: '대신증권', 유진: '유진투자증권', IBK: 'IBK투자증권', 신영: '신영증권', 신한: '신한투자증권', 한화: '한화투자증권', 하이: 'iM증권', iM: 'iM증권',
+  DB: 'DB증권', 교보: '교보증권', 유안타: '유안타증권', 상상인: '상상인증권', SK: 'SK증권', 현대차: '현대차증권', BNK: 'BNK투자증권', 메리츠: '메리츠증권',
+  LS: 'LS증권', 다올: '다올투자증권', 케이프: '케이프투자증권', LIG: '케이프투자증권', 한양: '한양증권', 부국: '부국증권', 흥국: '흥국증권',
+  코리아에셋: '코리아에셋투자증권', 우리: '우리투자증권', 토스: '토스증권', 카카오페이: '카카오페이증권'};
+const lgFirm = s => { const c = String(s || '').replace(/\s|\(주\)|㈜|주식회사/g, ''); if (!c || c === '-') return '';
+  if (/^현대증권/.test(c)) return 'KB증권'; const k = uwOne(c); return k ? (LG_FULL[k] || k) : ''; };
+const lgSplit = v => (Array.isArray(v) ? v : String(v || '').split(/[,·/]|(?<=증권)(?=\S)/)).map(lgFirm).filter(Boolean);
+const HANA = '하나증권';
+let LG_SEL = null, LG_INIT = false;
+function lgInit(){
+  if (LG_INIT) return; LG_INIT = true;
+  const y0 = new Date().getFullYear(), ys = []; for (let y = y0; y >= 2015; y--) ys.push(y);
+  $('#lgPer').innerHTML = ys.map(y => `<option value="${y}">${y}년</option>`).join('') +
+    '<option value="r1">최근 1년</option><option value="r3">최근 3년</option><option value="r5">최근 5년</option><option value="all">2015년~ 전체</option>';
+  ['#lgPer', '#lgMk', '#lgBy', '#lgAlloc', '#lgSpac', '#lgTr', '#lgMg'].forEach(s => $(s).addEventListener('input', () => { renderLeague(); }));
+  $('#lgBody').addEventListener('click', e => { const tr = e.target.closest('tr[data-f]'); if (!tr) return;
+    LG_SEL = LG_SEL === tr.dataset.f ? null : tr.dataset.f; renderLeague(); if (LG_SEL) $('#lgDeals').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  $('#lgDeals').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (!tr || !DATA.find(x => x.code === tr.dataset.id)) return;
+    $('#dUp').hidden = true; $('#dListed').hidden = false; openDetail(tr.dataset.id); });
+  $('#lgXls').onclick = () => xlsBtnRun($('#lgXls'), leagueExcel);
+}
+// 딜 목록(기간 필터 전): 일반 공모 + (선택) SPAC 자체 상장
+function lgDeals(){
+  const mk = $('#lgMk').value, tr = $('#lgTr').checked;
+  const D = DATA.filter(x => !x.spac && x.offer && x.offerAmount && x.listed && (tr || x.listType === '신규상장')).map(x => {
+    const lead = [...new Set(lgSplit(x.uwLead && x.uwLead.length ? x.uwLead : x.underwriters))];
+    const syn = [...new Set(lgSplit(x.underwriters))].filter(f => !lead.includes(f));
+    return { x, code: x.code, name: x.name, listed: x.listed, market: x.market, track: x.track, amt: x.offerAmount, fee: x.uwFeeAmtDoc || x.uwFee || null, lead, syn };
+  });
+  const S = $('#lgSpac').checked ? SPACL.filter(x => x.listed && x.offerAmount).map(x => ({ x, code: x.code, name: x.name, listed: x.listed, market: x.market,
+    track: 'SPAC', amt: x.offerAmount, fee: null, lead: [...new Set(lgSplit(x.uw || x.uwLead))], syn: [], spac: true })) : [];
+  const G = $('#lgMg').checked ? DATA.filter(x => x.spac && x.listed).map(x => ({ x, code: x.code, name: x.name, listed: x.listed, market: x.market,
+    track: '스팩합병', amt: 0, fee: null, lead: [...new Set(lgSplit(x.uwLead && x.uwLead.length ? x.uwLead : x.underwriters))], syn: [], spac: true })) : [];
+  return D.concat(S, G).filter(d => !mk || d.market === mk);
+}
+function lgInPeriod(d, p){
+  if (/^\d{4}$/.test(p)) return d.listed.startsWith(p);
+  if (p === 'all') return true;
+  return -daysTo(d.listed) <= +p.slice(1) * 365.25;
+}
+function lgAgg(deals){
+  const full = $('#lgAlloc').value === 'full', M = {};
+  const get = f => M[f] = M[f] || { f, n: 0, syn: 0, amt: 0, fee: 0, feeN: 0, rates: [], tech: 0, top: 0, bandN: 0, first: [], now: [], deals: [] };
+  deals.forEach(d => {
+    const k = d.lead.length || 1, w = full ? 1 : 1 / k;
+    d.lead.forEach(f => { const m = get(f); m.n++; m.amt += d.amt * w; if (d.fee) { m.fee += d.fee * w; m.feeN++; }
+      m.deals.push(d); const x = d.x;
+      if (x.feeRate != null && !d.spac) m.rates.push(x.feeRate);
+      if (!d.spac && d.track && d.track !== '일반') m.tech++;
+      const b = d.spac ? null : fixBand(x); if (b != null) { m.bandN++; if (b > 0) m.top++; }
+      if (!d.spac) { m.first.push(x.firstDayRet); m.now.push(x.retVsOffer); } });
+    d.syn.forEach(f => { get(f).syn++; });
+  });
+  return Object.values(M);
+}
+const lgKey = () => $('#lgBy').value;
+const lgSortF = k => (a, b) => (b[k] - a[k]) || (b.n - a.n) || (b.amt - a.amt) || a.f.localeCompare(b.f);
+function renderLeague(){
+  lgInit();
+  const p = $('#lgPer').value, all = lgDeals(), deals = all.filter(d => lgInPeriod(d, p));
+  const k = lgKey(), rows = lgAgg(deals).filter(m => m.n > 0).sort(lgSortF(k));
+  const totA = deals.reduce((s, d) => s + d.amt, 0), totF = deals.reduce((s, d) => s + (d.fee || 0), 0);
+  const rankOf = (key, f) => { const r = lgAgg(deals).filter(m => m.n > 0).sort(lgSortF(key)); const i = r.findIndex(m => m.f === f); return i < 0 ? null : i + 1; };
+  const hn = rows.find(m => m.f === HANA);
+  const pl = $('#lgPer').selectedOptions[0].textContent;
+  $('#lgStats').innerHTML =
+    kcard(`${pl} 상장 딜`, `${deals.length}건`, `공모금액 ${eok(totA)}`) +
+    kcard('인수수수료 합계', eok(totF), '성과수수료 제외 · 신고서 기준') +
+    (rows[0] ? kcard(`1위 (${$('#lgBy').selectedOptions[0].textContent.replace('순위: ', '')})`, esc(rows[0].f), `${rows[0].n}건 · ${eok(rows[0].amt)}`) : '') +
+    kcard('하나증권', hn ? `건수 ${rankOf('n', HANA)}위 · 금액 ${rankOf('amt', HANA)}위` : '주관 실적 없음',
+      hn ? `수수료 ${rankOf('fee', HANA)}위 · ${hn.n}건 · ${eok(hn.amt)}` : '');
+  const share = (v, t) => t ? (v / t * 100).toFixed(1) + '%' : '–';
+  const COLS = ['순위', '주관사', '주관 건수', '인수단 참여', '공모금액', '금액 점유율', '인수수수료', '수수료 점유율', '수수료율 (중앙값)', '특례·성장 트랙', '확정가 상단 이상', '초일 (중앙값)', '현재 공모가 대비 (중앙값)', '공모가 위 비율'];
+  $('#lgHead').innerHTML = COLS.map((c, i) => `<th class="${i === 1 ? 'l stk' : ''}">${c}</th>`).join('');
+  $('#lgBody').innerHTML = rows.length ? rows.map((m, i) => {
+    const nowN = m.now.filter(v => v != null), up = nowN.filter(v => v > 0).length;
+    const hl = m.f === HANA ? ' style="background:rgba(31,138,91,.10);font-weight:700"' : m.f === LG_SEL ? ' style="background:var(--panel2)"' : '';
+    return `<tr data-f="${esc(m.f)}"${hl}><td>${i + 1}</td><td class="l stk">${esc(m.f)}${m.f === LG_SEL ? ' ▾' : ''}</td><td>${m.n}</td><td>${m.syn || '<span class="mu">–</span>'}</td>
+      <td>${eok(m.amt)}</td><td>${share(m.amt, totA)}</td><td>${m.feeN ? eok(m.fee) : '<span class="mu">–</span>'}</td><td>${m.feeN ? share(m.fee, totF) : '–'}</td>
+      <td>${m.rates.length ? f2(Math.round(stMed(m.rates) * 100) / 100) + '%' : '<span class="mu">–</span>'}</td>
+      <td>${m.tech ? m.tech + '건' : '<span class="mu">–</span>'}</td>
+      <td>${m.bandN ? Math.round(m.top / m.bandN * 100) + '%' : '<span class="mu">–</span>'}</td>
+      <td>${pct(stMed(m.first))}</td><td>${pct(stMed(m.now))}</td><td>${nowN.length ? Math.round(up / nowN.length * 100) + '%' : '<span class="mu">–</span>'}</td></tr>`; }).join('')
+    : `<tr><td colspan="${COLS.length}" class="empty">해당 기간에 상장한 공모 딜이 없습니다.</td></tr>`;
+  // 선택한 주관사의 딜 목록
+  const sel = LG_SEL && rows.find(m => m.f === LG_SEL);
+  $('#lgDeals').innerHTML = !sel ? '' : `<div class="card" style="margin-top:12px"><h4 style="margin:0 0 8px">${esc(sel.f)} · ${pl} 주관 딜 ${sel.n}건</h4>
+    <div class="scroll"><table class="list"><thead><tr><th class="l">회사</th><th class="l">상장일</th><th class="l">시장</th><th class="l">트랙</th><th class="l">공동주관</th><th>공모금액</th><th>인수수수료</th><th>수수료율</th><th>초일</th><th>현재 공모가 대비</th></tr></thead><tbody>
+    ${sel.deals.slice().sort((a, b) => b.listed.localeCompare(a.listed)).map(d => `<tr data-id="${esc(d.code)}"><td class="l"><span class="nm">${esc(d.name)}</span>${d.spac ? `<span class="chip spac">${d.track === '스팩합병' ? '스팩합병' : 'SPAC'}</span>` : ''}<span class="sc">${esc(d.x.sector || '')}</span></td>
+      <td class="l">${yd(d.listed)}</td><td class="l">${esc(d.market)}</td><td class="l">${esc(d.track || '–')}</td><td class="l">${esc(d.lead.filter(f => f !== sel.f).join(', ') || '단독')}</td>
+      <td>${eok(d.amt)}</td><td>${d.fee ? eok(d.fee) : '<span class="mu">–</span>'}</td><td>${!d.spac && d.x.feeRate != null ? f2(d.x.feeRate) + '%' : '<span class="mu">–</span>'}</td>
+      <td>${d.spac ? '<span class="mu">–</span>' : pct(d.x.firstDayRet)}</td><td>${d.spac ? '<span class="mu">–</span>' : pct(d.x.retVsOffer)}</td></tr>`).join('')}
+    </tbody></table></div></div>`;
+  renderLgYear(all);
+}
+function lgYearData(all){
+  const k = lgKey(), y0 = new Date().getFullYear(), ys = []; for (let y = 2015; y <= y0; y++) ys.push(String(y));
+  const per = {}; ys.forEach(y => { const r = lgAgg(all.filter(d => d.listed.startsWith(y))).filter(m => m.n > 0).sort(lgSortF(k));
+    per[y] = {}; r.forEach((m, i) => per[y][m.f] = { v: m[k], r: i + 1 }); });
+  const tot = lgAgg(all).filter(m => m.n > 0).sort(lgSortF(k));
+  const firms = tot.slice(0, 15).map(m => m.f); if (!firms.includes(HANA) && tot.some(m => m.f === HANA)) firms.push(HANA);
+  return { ys, per, firms, k };
+}
+function renderLgYear(all){
+  const { ys, per, firms, k } = lgYearData(all);
+  const v = x => k === 'n' ? x + '건' : eok(x);
+  $('#lgYrSub').textContent = `· ${$('#lgBy').selectedOptions[0].textContent.replace('순위: ', '')} 기준, 2015년~ 누적 상위 15곳${$('#lgMk').value ? ' · ' + $('#lgMk').value : ''} · 작은 숫자 = 그해 순위`;
+  $('#lgYear').innerHTML = `<thead><tr><th class="l stk">주관사</th>${ys.map(y => `<th>${y}</th>`).join('')}</tr></thead><tbody>` +
+    firms.map(f => `<tr${f === HANA ? ' style="background:rgba(31,138,91,.10);font-weight:700"' : ''}><td class="l stk">${esc(f)}</td>${ys.map(y => { const c = per[y][f];
+      return `<td>${c && c.v ? `${v(c.v)}<div class="mu" style="font-size:11px">${c.r}위</div>` : '<span class="mu">–</span>'}</td>`; }).join('')}</tr>`).join('') + '</tbody>';
+}
+async function leagueExcel(){
+  const p = $('#lgPer').value, all = lgDeals(), deals = all.filter(d => lgInPeriod(d, p)), k = lgKey();
+  const rows = lgAgg(deals).filter(m => m.n > 0).sort(lgSortF(k));
+  const totA = deals.reduce((s, d) => s + d.amt, 0), totF = deals.reduce((s, d) => s + (d.fee || 0), 0);
+  const pl = $('#lgPer').selectedOptions[0].textContent;
+  const cond = [pl, $('#lgMk').value || '시장 전체', $('#lgBy').selectedOptions[0].textContent, $('#lgAlloc').selectedOptions[0].textContent,
+    $('#lgSpac').checked ? 'SPAC 포함' : 'SPAC 제외', $('#lgTr').checked ? '이전상장 포함' : '신규상장만', $('#lgMg').checked ? '스팩합병 포함(건수)' : '스팩합병 제외'].join(' · ');
+  const sub = [`기준 ${PIPE.updated || META.updated || ''} (KST) · ${cond}`, '공동주관 딜 금액·수수료는 선택한 방식으로 배분(균등 배분은 실제 인수비율과 다를 수 있음) · 사명은 현재 사명으로 합산'];
+  const S1 = { name: '주관사 순위', title: `주관사 순위 · ${pl} (${deals.length}건)`, sub, freeze: 2, bold: m => m.f === HANA, rows,
+    cols: [['순위', m => rows.indexOf(m) + 1, F.int, 6], ['주관사', m => m.f, null, 18], ['주관 건수', m => m.n, F.int, 9], ['인수단 참여', m => m.syn || null, F.int, 9],
+      ['공모금액(억)', m => XE(m.amt), F.eok, 12], ['금액 점유율', m => totA ? m.amt / totA : null, F.pct, 10],
+      ['인수수수료(억)', m => m.feeN ? XE(m.fee) : null, F.dec, 12], ['수수료 점유율', m => m.feeN && totF ? m.fee / totF : null, F.pct, 10],
+      ['수수료율(중앙값)', m => XP(stMed(m.rates)), F.pct2, 11], ['특례·성장 트랙(건)', m => m.tech || null, F.int, 11],
+      ['확정가 상단 이상', m => m.bandN ? m.top / m.bandN : null, F.pct, 11], ['초일(중앙값)', m => XP(stMed(m.first)), F.pct, 10],
+      ['현재 공모가 대비(중앙값)', m => XP(stMed(m.now)), F.pct, 12],
+      ['공모가 위 비율', m => { const a = m.now.filter(v => v != null); return a.length ? a.filter(v => v > 0).length / a.length : null; }, F.pct, 10]] };
+  const Y = lgYearData(all);
+  const S2 = { name: '연도별 추이', title: `연도별 ${$('#lgBy').selectedOptions[0].textContent.replace('순위: ', '')} (2015년~ 누적 상위 15곳)`, sub: [sub[0].replace(pl + ' · ', '2015년~ 연도별 · ')], freeze: 1, bold: f => f === HANA,
+    rows: Y.firms, cols: [['주관사', f => f, null, 18]].concat(Y.ys.flatMap(y => [[`${y}`, f => { const c = Y.per[y][f]; return c ? (Y.k === 'n' ? c.v : XE(c.v)) : null; }, Y.k === 'n' ? F.int : F.eok, 9],
+      [`${y} 순위`, f => (Y.per[y][f] || {}).r || null, F.int, 6]])) };
+  const S3 = { name: '딜 목록', title: `${pl} 상장 딜 (${deals.length}건)`, sub: [sub[0]], freeze: 2, rows: deals.slice().sort((a, b) => b.listed.localeCompare(a.listed)),
+    cols: [['상장일', d => XD(d.listed), F.date, 11], ['회사', d => d.name, null, 20], ['시장', d => d.market, null, 7], ['트랙', d => d.track, null, 16],
+      ['주관사', d => d.lead.join(', '), null, 26], ['인수단', d => d.syn.join(', ') || null, null, 26], ['공모금액(억)', d => XE(d.amt), F.eok, 11],
+      ['인수수수료(억)', d => d.fee ? XE(d.fee) : null, F.dec, 11], ['수수료율', d => d.spac ? null : XP(d.x.feeRate), F.pct2, 9],
+      ['초일', d => d.spac ? null : XP(d.x.firstDayRet), F.pct, 9], ['현재 공모가 대비', d => d.spac ? null : XP(d.x.retVsOffer), F.pct, 11]] };
+  await xlsQuick(`주관사순위_${pl.replace(/\s/g, '')}_${XDAY()}.xlsx`, [S1, S2, S3]);
+}
 
 Promise.all([
   fetch('data/ipos.json', { cache: 'no-cache' }).then(r => r.json()).catch(() => ({})),
