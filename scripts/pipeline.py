@@ -441,8 +441,19 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print,
         x["market"] = mk_by.get(norm(x["name"]))
         uniq.setdefault((norm(x["name"]), x["listed"]), x)
     spac_listed = sorted(uniq.values(), key=lambda x: x["listed"] or "", reverse=True)
+    # 심사 통계 탭용: 2015년 이후 예비심사 전체 이력(코넥스·리츠 제외, 짧은 키)
+    review_hist = []
+    for x in inv_rows:
+        if x["market"] == "코넥스" or reit(x) or not (x.get("applied") or x.get("resultDate")):
+            continue
+        if max(x.get("applied") or "", x.get("resultDate") or "") < "2015-01-01":
+            continue
+        review_hist.append({"n": x["name"], "a": x.get("applied"), "r": x.get("resultDate"), "res": x.get("result"),
+                            "mk": x.get("market"), "lt": x.get("listType"), "uw": x.get("uw"), "sec": x.get("sector"),
+                            "sp": "S" if x.get("spacIpo") else "M" if x.get("spac") else ""})
     return {
         "review": review, "approved": approved, "offering": offering, "withdrawn": withdrawn,
+        "reviewHist": review_hist,
         "monthly": monthly, "quarterly": quarterly, "calendar": cal,
         "medianReviewDays": med_review, "offeringSkipped": skipped[:60], "spacListed": spac_listed,
     }

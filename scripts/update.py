@@ -2402,12 +2402,42 @@ def add_peer_stats(items, universe, today):
         it["uwStats"] = stats
 
 
+def write_lockups(items):
+    """보호예수(의무보유) 해제 일정용 요약 → data/lockups.json
+    상장 후 38개월 안 된 종목의 증권신고서 '유통가능물량' 누적표(m=상장 후 개월, pct=누적 유통가능 비율)만 모음."""
+    today = datetime.now(KST).date()
+    cut = (today - timedelta(days=38 * 31)).isoformat()
+    rows = []
+    for it in items:
+        if not it.get("listed") or it["listed"] < cut:
+            continue
+        try:
+            det = json.loads((DETAIL / f"{it['code']}.json").read_text("utf-8"))
+        except Exception:
+            continue
+        tl = [x for x in (det.get("lockup") or []) if isinstance(x, dict) and x.get("pct") is not None and x.get("m") is not None]
+        if len(tl) < 2:
+            continue
+        rows.append({"code": it["code"], "name": it["name"], "listed": it["listed"], "market": it.get("market"),
+                     "listType": it.get("listType"), "spac": bool(it.get("spac")), "sector": it.get("sector"),
+                     "uw": it.get("uwLead") or it.get("underwriters") or [], "shares": it.get("totalShares"),
+                     "price": it.get("price"), "asOf": it.get("asOf"), "retVsOffer": it.get("retVsOffer"),
+                     "commit": it.get("commit"), "lockup": [[x["m"], round(float(x["pct"]), 2)] for x in tl]})
+    (DATA / "lockups.json").write_text(json.dumps({"updated": datetime.now(KST).strftime("%Y-%m-%d %H:%M"), "items": rows},
+                                                   ensure_ascii=False, separators=(",", ":")), "utf-8")
+    return len(rows)
+
+
 def save(items, model_meta, missing, dart_on):
     items.sort(key=lambda x: x["listed"], reverse=True)
     out = {"updated": datetime.now(KST).strftime("%Y-%m-%d %H:%M"), "count": len(items),
            "dart": dart_on, "ai": bool(CLAUDE_KEY), "model": model_meta, "items": items}
     out["priceSrc"] = "KRX" if KRX_ON else "naver"
     (DATA / "ipos.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), "utf-8")
+    try:
+        print(f"[보호예수] 해제 일정 {write_lockups(items)}종목 → lockups.json")
+    except Exception as e:
+        print(f"[보호예수] 해제 일정 만들기 실패: {e}")
     with open(DATA / "missing_offer.csv", "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow(["종목코드", "회사명"])

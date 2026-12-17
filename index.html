@@ -128,6 +128,7 @@ table.raw td{border:1px solid var(--line);padding:4px 6px;text-align:center;whit
 .tabbar a .n{display:inline-block;min-width:20px;margin-left:4px;padding:0 6px;border-radius:99px;background:var(--panel2);font-size:11px;color:var(--muted);text-align:center}
 .tabbar a.on .n{background:var(--accent);color:#fff}
 .view{display:none}.view.on{display:block}
+.ov2{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media (max-width:900px){.ov2{grid-template-columns:1fr}}
 .stages{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px}
 .stage{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;text-decoration:none;color:var(--text);position:relative}
 .stage:hover{border-color:var(--accent)}
@@ -256,6 +257,8 @@ footer details{margin-bottom:12px}
     <a href="#withdrawn" data-v="withdrawn">철회·미승인<span class="n" id="n-withdrawn">–</span></a>
     <a href="#comps" data-v="comps">유사 딜 찾기</a>
     <a href="#league" data-v="league">주관사 순위</a>
+    <a href="#rvstat" data-v="rvstat">심사 통계</a>
+    <a href="#lockup" data-v="lockup">보호예수 해제</a>
   </nav>
 
   <!-- 한눈에 -->
@@ -388,6 +391,62 @@ footer details{margin-bottom:12px}
       <div class="scroll" style="margin-top:8px"><table class="list" id="lgYear"></table></div>
     </div>
     <p class="note">주관사 = 증권신고서상 대표·공동주관회사(인수단만 참여한 경우는 ‘인수단 참여’ 열에 따로 셈). 공동주관 딜의 공모금액·인수수수료는 기본적으로 주관사 수로 똑같이 나눴습니다(실제 인수비율과 다를 수 있음, 위에서 ‘각사 전액 인정’으로 바꿀 수 있음). 인수수수료 = 성과수수료 제외 기본 수수료 총액(증권신고서). 회사명은 현재 사명으로 합산: 대우·미래에셋대우→미래에셋, 하나대투·하나금융투자→하나, 현대증권·KB투자증권→KB, HMC→현대차, 동부·DB금융투자→DB, 하이투자→iM, 이베스트→LS, KTB→다올, 신한금융투자→신한투자, LIG→케이프. 스팩합병 상장은 공모가 아니어서 기본 제외(‘스팩합병 포함’을 켜면 합병 주관 건수만 더함, 금액·수수료는 0). 행을 누르면 그 회사의 딜 목록이 아래에 나옵니다.</p>
+  </section>
+
+  <!-- 심사 통계 -->
+  <section class="view" id="v-rvstat">
+    <div class="bar">
+      <select id="rvPer" title="결정 시기"></select>
+      <select id="rvMk"><option value="">시장 전체</option><option>코스닥</option><option>코스피</option></select>
+      <select id="rvTy" title="상장유형"><option value="ipo">직상장(신규·이전)</option><option value="신규상장">신규상장만</option><option value="이전상장">이전상장만</option><option value="S">SPAC 자체 상장</option><option value="M">스팩합병</option></select>
+      <select id="rvTr" title="상장트랙(상장한 회사만 확인 가능)"><option value="">상장트랙 전체</option><option value="일반">일반</option><option value="*기술">기술특례 전체</option><option value="성장성 추천">성장성 추천</option><option value="이익미실현(테슬라)">이익미실현(테슬라)</option></select>
+      <div class="seg"><button id="rvXls">⬇ 엑셀로</button></div>
+    </div>
+    <p class="srcnote" id="rvMiss" hidden>예비심사 전체 이력은 다음 자동 업데이트(평일 16:40) 후 채워집니다.</p>
+    <div class="kw" id="rvStats" style="margin-bottom:12px"></div>
+    <div class="ov2">
+      <div class="card"><h4 style="margin:0 0 8px">심사기간 분포 <span class="mu" style="font-weight:400;font-size:12px">· 승인 건, 청구일→승인 결정일</span></h4><div id="rvHist"></div></div>
+      <div class="card"><h4 style="margin:0 0 8px">상장트랙별 심사기간 <span class="mu" style="font-weight:400;font-size:12px">· 상장까지 간 회사 기준</span></h4><div class="scroll"><table class="list" id="rvTrack"></table></div></div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <h4 style="margin:0 0 8px">주관사별 심사 실적 <span class="mu" style="font-weight:400;font-size:12px" id="rvUwSub"></span></h4>
+      <div class="scroll"><table class="list" id="rvUw"></table></div>
+      <div id="rvUwDeals"></div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <h4 style="margin:0 0 8px">지금 심사중 <span class="mu" style="font-weight:400;font-size:12px" id="rvNowSub"></span></h4>
+      <div class="scroll"><table class="list" id="rvNow"></table></div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <h4 style="margin:0 0 8px">연도별 <span class="mu" style="font-weight:400;font-size:12px">· 결정 연도 기준(위 기간 선택과 무관)</span></h4>
+      <div class="scroll"><table class="list" id="rvYear"></table></div>
+    </div>
+    <p class="note">출처: KIND 상장예비심사 현황(2015년~, 코넥스·리츠 제외). 승인 = ‘심사 승인’·‘상장 승인’, 승인 후 공모·상장을 철회했거나 승인효력이 끝난 회사도 심사는 통과했으므로 승인으로 셉니다(이 경우 승인일이 남아 있지 않아 심사기간 계산에서는 빠짐). 승인율 = 승인 ÷ (승인 + 미승인 + 심사 철회). 심사기간 = 청구일 → 결정일(달력 기준 일수). 상장트랙은 상장까지 간 회사만 확인할 수 있어 트랙 필터를 고르면 철회·미승인 회사는 빠집니다. 공동 상장주선인은 각 회사에 1건씩 셉니다. 회사명은 현재 사명으로 합산(주관사 순위 탭과 같음).</p>
+  </section>
+
+  <!-- 보호예수 해제 -->
+  <section class="view" id="v-lockup">
+    <div class="bar">
+      <select id="lkWin" title="기간"><option value="-1">지난 1개월</option><option value="1">앞으로 1개월</option><option value="3" selected>앞으로 3개월</option><option value="6">앞으로 6개월</option><option value="12">앞으로 12개월</option></select>
+      <input type="search" id="lkQ" placeholder="회사명·업종·주관사 검색">
+      <select id="lkMk"><option value="">시장 전체</option><option>코스닥</option><option>코스피</option></select>
+      <label class="mu" style="font-size:13px">해제 비율 <input type="number" id="lkMin" value="1" step="0.5"> %p 이상</label>
+      <label class="mu" style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="lkSpac" checked> 스팩합병 포함</label>
+      <div class="seg"><button id="lkXls">⬇ 엑셀로</button></div>
+    </div>
+    <div class="kw" id="lkStats" style="margin-bottom:12px"></div>
+    <div class="card">
+      <div class="calhead">
+        <h4 style="margin:0">해제 달력 <span class="mu" style="font-weight:400;font-size:12px">· 위 조건 적용</span></h4>
+        <div class="calnav"><button class="btn" id="lkPrev" aria-label="이전 달">‹</button><b id="lkTitle"></b><button class="btn" id="lkNext" aria-label="다음 달">›</button><button class="btn" id="lkToday">오늘</button></div>
+      </div>
+      <div class="calgrid" id="lkGrid"></div>
+    </div>
+    <div class="tabletools" style="margin-top:12px"><span id="lkCount"></span></div>
+    <div class="panel"><div class="scroll">
+      <table class="list" id="lkTable"><thead><tr id="lkHead"></tr></thead><tbody id="lkBody"></tbody></table>
+    </div></div>
+    <p class="note">증권신고서 ‘유통가능물량’ 표(상장 후 기간별 누적 유통가능 비율)를 자동으로 읽어 만든 일정입니다. 해제 비율 = 그 시점에 새로 풀리는 물량 ÷ 상장주식수(%p), 해제 금액 = 해제 주식수 × 최근 종가. 해제일 = 상장일 + 기간(말일 보정, 주말이면 다음 거래일부터 매도 가능). 수요예측 기관 의무보유확약(15일~6개월) 물량은 신고서 표에 빠져 있는 경우가 많아 실제 해제 물량은 더 클 수 있습니다. 원문 표와 꼭 대조하세요. 행을 누르면 상세가 열립니다.</p>
   </section>
 
   <footer>
@@ -885,15 +944,17 @@ function drawMonthly(){
 
 /* ---------- 탭 이동 ---------- */
 function setView(v){
-  const SPECIAL = ['overview', 'comps', 'league'];
+  const SPECIAL = ['overview', 'comps', 'league', 'rvstat', 'lockup'];
   if (!TABS[v] && !SPECIAL.includes(v)) v = 'overview';
   VIEW = v; sortKey = null; sortDir = -1; closeDetail();
   document.querySelectorAll('#tabbar a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
   $('#v-overview').classList.toggle('on', v === 'overview');
   $('#v-comps').classList.toggle('on', v === 'comps');
   $('#v-league').classList.toggle('on', v === 'league');
+  $('#v-rvstat').classList.toggle('on', v === 'rvstat');
+  $('#v-lockup').classList.toggle('on', v === 'lockup');
   $('#v-list').classList.toggle('on', !SPECIAL.includes(v));
-  if (v === 'overview') renderOverview(); else if (v === 'comps') renderComps(); else if (v === 'league') renderLeague(); else { fillYears(); renderList(); }
+  if (v === 'overview') renderOverview(); else if (v === 'comps') renderComps(); else if (v === 'league') renderLeague(); else if (v === 'rvstat') renderRvStat(); else if (v === 'lockup') renderLockup(); else { fillYears(); renderList(); }
 }
 function fillYears(){
   const cur = $('#yr').dataset.init ? $('#yr').value : '', ys = [];
@@ -1664,7 +1725,7 @@ const LG_FULL = {한투: '한국투자증권', NH: 'NH투자증권', 미래: '�
   코리아에셋: '코리아에셋투자증권', 우리: '우리투자증권', 토스: '토스증권', 카카오페이: '카카오페이증권'};
 const lgFirm = s => { const c = String(s || '').replace(/\s|\(주\)|㈜|주식회사/g, ''); if (!c || c === '-') return '';
   if (/^현대증권/.test(c)) return 'KB증권'; const k = uwOne(c); return k ? (LG_FULL[k] || k) : ''; };
-const lgSplit = v => (Array.isArray(v) ? v : String(v || '').split(/[,·/]|(?<=증권)(?=\S)/)).map(lgFirm).filter(Boolean);
+const lgSplit = v => (Array.isArray(v) ? v : String(v || '').replace(/(증권)회사\s*서울지점|\s*서울지점/g, '$1').split(/[,·/]|(?<=증권(?:\(주\))?)(?=[^\s,·/(])/)).map(lgFirm).filter(Boolean);
 const HANA = '하나증권';
 let LG_SEL = null, LG_INIT = false;
 function lgInit(){
@@ -1795,6 +1856,218 @@ async function leagueExcel(){
       ['인수수수료(억)', d => d.fee ? XE(d.fee) : null, F.dec, 11], ['수수료율', d => d.spac ? null : XP(d.x.feeRate), F.pct2, 9],
       ['초일', d => d.spac ? null : XP(d.x.firstDayRet), F.pct, 9], ['현재 공모가 대비', d => d.spac ? null : XP(d.x.retVsOffer), F.pct, 11]] };
   await xlsQuick(`주관사순위_${pl.replace(/\s/g, '')}_${XDAY()}.xlsx`, [S1, S2, S3]);
+}
+
+/* ================= 심사 통계 ================= */
+const RV_OK = new Set(['심사 승인', '상장 승인']);
+const RV_PASS_AFTER = /공모\s*철회|상장\s*철회|승인효력/;
+const rvOut = res => RV_OK.has(res) || RV_PASS_AFTER.test(res || '') ? 'pass' : res === '심사 미승인' ? 'fail' : res === '심사 철회' ? 'wd' : 'pend';
+const rvNorm = s => String(s || '').replace(/\(주\)|㈜|주식회사|\s/g, '').toLowerCase();
+const qtl = (a, q) => { a = a.filter(v => v != null && isFinite(v)).sort((x, y) => x - y); if (!a.length) return null;
+  const i = (a.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i); return a[lo] + (a[hi] - a[lo]) * (i - lo); };
+const dd = (a, b) => a && b ? Math.round((new Date(b) - new Date(a)) / 864e5) : null;
+let RV_INIT = false, RV_SEL = null, RV_TRACK = null;
+function rvInit(){
+  if (RV_INIT) return; RV_INIT = true;
+  const y0 = new Date().getFullYear(), ys = []; for (let y = y0; y >= 2015; y--) ys.push(y);
+  $('#rvPer').innerHTML = '<option value="r1">최근 1년 결정</option><option value="r3" selected>최근 3년 결정</option><option value="r5">최근 5년 결정</option><option value="all">2015년~ 전체</option>' +
+    ys.map(y => `<option value="${y}">${y}년 결정</option>`).join('');
+  ['#rvPer', '#rvMk', '#rvTy', '#rvTr'].forEach(s => $(s).addEventListener('input', () => { RV_SEL = null; renderRvStat(); }));
+  $('#rvUw').addEventListener('click', e => { const tr = e.target.closest('tr[data-f]'); if (!tr) return; RV_SEL = RV_SEL === tr.dataset.f ? null : tr.dataset.f; renderRvStat(); });
+  $('#rvXls').onclick = () => xlsBtnRun($('#rvXls'), rvExcel);
+}
+function rvTrackOf(name){
+  if (!RV_TRACK){ RV_TRACK = {}; DATA.forEach(x => { if (x.track) RV_TRACK[rvNorm(x.name)] = x.track; }); }
+  return RV_TRACK[rvNorm(name)] || null;
+}
+// 유형·시장·트랙 필터(기간 전)
+function rvBase(){
+  const mk = $('#rvMk').value, ty = $('#rvTy').value, tr = $('#rvTr').value;
+  return (PIPE.reviewHist || []).filter(x => {
+    if (mk && x.mk !== mk) return false;
+    if (ty === 'S' || ty === 'M') { if (x.sp !== ty) return false; }
+    else { if (x.sp) return false; if (ty === 'ipo' ? !/신규|이전/.test(x.lt || '') : !(x.lt || '').includes(ty)) return false; }
+    if (tr) { const t = rvTrackOf(x.n); if (!t || (tr === '*기술' ? !/^기술특례/.test(t) : t !== tr)) return false; }
+    return true;
+  });
+}
+const rvInPer = (x, p) => { const r = x.r; if (!r) return false; if (/^\d{4}$/.test(p)) return r.startsWith(p); if (p === 'all') return true; return -daysTo(r) <= +p.slice(1) * 365.25; };
+function rvSummary(rows){
+  const o = { n: 0, pass: 0, fail: 0, wd: 0, dur: [], wdDur: [], rows: [] };
+  rows.forEach(x => { const k = rvOut(x.res); if (k === 'pend') return; o.n++; o[k]++; o.rows.push(x);
+    if (RV_OK.has(x.res)) { const d = dd(x.a, x.r); if (d != null && d >= 0) o.dur.push(d); }
+    if (k === 'wd') { const d = dd(x.a, x.r); if (d != null && d >= 0) o.wdDur.push(d); } });
+  o.rate = o.n ? o.pass / o.n * 100 : null;
+  return o;
+}
+const dayT = v => v == null ? '–' : Math.round(v) + '일';
+function renderRvStat(){
+  rvInit();
+  const has = (PIPE.reviewHist || []).length > 0;
+  $('#rvMiss').hidden = has;
+  const p = $('#rvPer').value, base = rvBase(), inP = base.filter(x => rvInPer(x, p)), S = rvSummary(inP);
+  const med = S.dur.length ? Math.round(stMed(S.dur)) : null;
+  // 지금 심사중(현재 목록) — 유형·시장 필터만
+  const mk = $('#rvMk').value, ty = $('#rvTy').value;
+  const now = (PIPE.review || []).filter(x => (!mk || x.market === mk) &&
+    (ty === 'S' ? x.spacIpo : ty === 'M' ? x.spac : !x.spac && !x.spacIpo && (ty === 'ipo' ? /신규|이전/.test(x.listType || '') : (x.listType || '').includes(ty))));
+  const over = med ? now.filter(x => x.days != null && x.days > med).length : 0;
+  $('#rvStats').innerHTML =
+    kcard(`${$('#rvPer').selectedOptions[0].textContent.replace(' 결정', '')} 심사 결정`, `${S.n}건`, `승인 ${S.pass} · 미승인 ${S.fail} · 심사 철회 ${S.wd}`) +
+    kcard('승인율', S.rate == null ? '–' : S.rate.toFixed(1) + '%', S.n ? `미승인 ${(S.fail / S.n * 100).toFixed(1)}% · 철회 ${(S.wd / S.n * 100).toFixed(1)}%` : '') +
+    kcard('심사기간 중앙값 (승인)', dayT(med), S.dur.length ? `평균 ${dayT(stAvg(S.dur))} · 25~75% ${dayT(qtl(S.dur, .25))}~${dayT(qtl(S.dur, .75))} · ${S.dur.length}건` : '') +
+    kcard('철회까지 걸린 기간', dayT(stMed(S.wdDur)), S.wdDur.length ? `중앙값 · ${S.wdDur.length}건` : '') +
+    kcard('지금 심사중', `${now.length}곳`, med ? `중앙값(${med}일) 넘긴 곳 <b class="up">${over}곳</b>` : '');
+  // 분포
+  const B = [[0, 60, '60일 미만'], [60, 90, '60~89일'], [90, 120, '90~119일'], [120, 150, '120~149일'], [150, 180, '150~179일'], [180, 240, '180~239일'], [240, 1e9, '240일 이상']];
+  const cnt = B.map(([a, b]) => S.dur.filter(v => v >= a && v < b).length), mx = Math.max(1, ...cnt);
+  $('#rvHist').innerHTML = S.dur.length ? B.map(([a, b, l], i) => `<div style="display:grid;grid-template-columns:86px 1fr 74px;gap:8px;align-items:center;margin:5px 0;font-size:13px">
+    <span class="mu">${l}</span><div style="background:var(--panel2);border-radius:4px;height:16px"><div style="width:${cnt[i] / mx * 100}%;height:100%;background:var(--accent);border-radius:4px;opacity:${med != null && med >= a && med < b ? 1 : .55}"></div></div>
+    <span style="text-align:right">${cnt[i]}건 <span class="mu">${(cnt[i] / S.dur.length * 100).toFixed(0)}%</span></span></div>`).join('') + `<p class="note" style="margin-top:6px">진한 막대 = 중앙값이 속한 구간</p>`
+    : '<div class="empty">해당하는 승인 건이 없습니다.</div>';
+  // 트랙별 (상장 매칭된 승인 건)
+  const TR = {}; inP.forEach(x => { if (!RV_OK.has(x.res)) return; const t = rvTrackOf(x.n); if (!t) return; const d = dd(x.a, x.r); if (d == null || d < 0) return; (TR[t] = TR[t] || []).push(d); });
+  const trK = Object.keys(TR).sort((a, b) => TR[b].length - TR[a].length);
+  $('#rvTrack').innerHTML = '<thead><tr><th class="l">상장트랙</th><th>승인 건</th><th>중앙값</th><th>평균</th><th>25~75%</th></tr></thead><tbody>' +
+    (trK.length ? trK.map(t => `<tr><td class="l">${esc(t)}</td><td>${TR[t].length}</td><td><b>${dayT(stMed(TR[t]))}</b></td><td>${dayT(stAvg(TR[t]))}</td><td>${dayT(qtl(TR[t], .25))}~${dayT(qtl(TR[t], .75))}</td></tr>`).join('')
+      : `<tr><td colspan="5" class="empty">해당하는 승인 건이 없습니다.</td></tr>`) + '</tbody>';
+  // 주관사별
+  const U = {}; inP.forEach(x => { const k = rvOut(x.res); if (k === 'pend') return; [...new Set(lgSplit(x.uw))].forEach(f => { const u = U[f] = U[f] || { f, n: 0, pass: 0, fail: 0, wd: 0, dur: [], rows: [] };
+    u.n++; u[k]++; u.rows.push(x); if (RV_OK.has(x.res)) { const d = dd(x.a, x.r); if (d != null && d >= 0) u.dur.push(d); } }); });
+  const nowU = {}; now.forEach(x => [...new Set(lgSplit(x.uw))].forEach(f => nowU[f] = (nowU[f] || 0) + 1));
+  const us = Object.values(U).sort((a, b) => b.n - a.n || b.pass - a.pass || a.f.localeCompare(b.f));
+  $('#rvUwSub').textContent = `· ${$('#rvPer').selectedOptions[0].textContent} · 행을 누르면 그 회사의 심사 건 목록`;
+  $('#rvUw').innerHTML = '<thead><tr><th>#</th><th class="l stk">상장주선인</th><th>결정</th><th>승인</th><th>미승인</th><th>심사 철회</th><th>승인율</th><th>심사기간 중앙값</th><th>지금 심사중</th></tr></thead><tbody>' +
+    (us.length ? us.map((u, i) => `<tr data-f="${esc(u.f)}"${u.f === HANA ? ' style="background:rgba(31,138,91,.10);font-weight:700"' : u.f === RV_SEL ? ' style="background:var(--panel2)"' : ''}>
+      <td>${i + 1}</td><td class="l stk">${esc(u.f)}${u.f === RV_SEL ? ' ▾' : ''}</td><td>${u.n}</td><td>${u.pass}</td><td>${u.fail || '<span class="mu">–</span>'}</td><td>${u.wd || '<span class="mu">–</span>'}</td>
+      <td>${(u.pass / u.n * 100).toFixed(0)}%</td><td>${dayT(stMed(u.dur))}</td><td>${nowU[u.f] || '<span class="mu">–</span>'}</td></tr>`).join('')
+      : `<tr><td colspan="9" class="empty">${has ? '해당하는 심사 건이 없습니다.' : '다음 업데이트 후 표시됩니다.'}</td></tr>`) + '</tbody>';
+  const su = RV_SEL && U[RV_SEL];
+  $('#rvUwDeals').innerHTML = !su ? '' : `<h4 style="margin:14px 0 6px">${esc(su.f)} · 심사 결정 ${su.n}건</h4><div class="scroll"><table class="list"><thead><tr><th class="l">결과</th><th class="l">회사</th><th class="l">유형</th><th class="l">청구일</th><th class="l">결정일</th><th>심사기간</th><th class="l">상장트랙</th><th class="l">공동 상장주선인</th></tr></thead><tbody>` +
+    su.rows.slice().sort((a, b) => (b.r || '').localeCompare(a.r || '')).map(x => { const k = rvOut(x.res);
+      return `<tr><td class="l"><span class="tag ${k === 'pass' ? 't-상장' : k === 'fail' ? 't-미승인' : 't-철회'}">${esc(x.res)}</span></td><td class="l"><span class="nm">${esc(x.n)}</span><span class="sc">${esc(x.sec || '')}</span></td>
+        <td class="l">${esc(x.lt || '')}</td><td class="l">${yd(x.a)}</td><td class="l">${yd(x.r)}</td><td>${dayT(dd(x.a, x.r))}</td><td class="l">${esc(rvTrackOf(x.n) || '–')}</td>
+        <td class="l">${esc(lgSplit(x.uw).filter(f => f !== su.f).join(', ') || '단독')}</td></tr>`; }).join('') + '</tbody></table></div>';
+  // 지금 심사중
+  $('#rvNowSub').textContent = med ? `· 경과일이 위 중앙값(${med}일)을 넘으면 빨간색` : '';
+  $('#rvNow').innerHTML = '<thead><tr><th class="l">회사</th><th class="l">시장</th><th class="l">청구일</th><th>경과</th><th>중앙값 대비</th><th class="l">상장주선인</th></tr></thead><tbody>' +
+    (now.length ? now.slice().sort((a, b) => (b.days || 0) - (a.days || 0)).map(x => { const df = med && x.days != null ? x.days - med : null;
+      return `<tr><td class="l"><span class="nm">${esc(x.name)}</span><span class="sc">${esc(x.sector || '')}</span></td><td class="l">${esc(x.market || '')}</td><td class="l">${yd(x.applied)}</td>
+        <td>${x.days != null ? x.days + '일' : '–'}</td><td>${df == null ? '–' : df > 0 ? `<b class="up">+${df}일 초과</b>` : `<span class="mu">${-df}일 남음</span>`}</td><td class="l">${esc(lgSplit(x.uw).join(', ') || '–')}</td></tr>`; }).join('')
+      : '<tr><td colspan="6" class="empty">지금 심사중인 회사가 없습니다.</td></tr>') + '</tbody>';
+  // 연도별
+  const y0 = new Date().getFullYear(), yr = []; for (let y = y0; y >= 2015; y--) yr.push(String(y));
+  $('#rvYear').innerHTML = '<thead><tr><th class="l">결정 연도</th><th>결정</th><th>승인</th><th>미승인</th><th>심사 철회</th><th>승인율</th><th>심사기간 중앙값</th><th>평균</th><th>25~75%</th></tr></thead><tbody>' +
+    yr.map(y => { const s = rvSummary(base.filter(x => (x.r || '').startsWith(y))); return s.n ? `<tr><td class="l">${y}</td><td>${s.n}</td><td>${s.pass}</td><td>${s.fail || '–'}</td><td>${s.wd || '–'}</td>
+      <td>${s.rate.toFixed(0)}%</td><td><b>${dayT(stMed(s.dur))}</b></td><td>${dayT(stAvg(s.dur))}</td><td>${s.dur.length ? dayT(qtl(s.dur, .25)) + '~' + dayT(qtl(s.dur, .75)) : '–'}</td></tr>` : ''; }).join('') + '</tbody>';
+}
+async function rvExcel(){
+  const p = $('#rvPer').value, base = rvBase(), inP = base.filter(x => rvInPer(x, p)), pl = $('#rvPer').selectedOptions[0].textContent;
+  const cond = [pl, $('#rvMk').value || '시장 전체', $('#rvTy').selectedOptions[0].textContent, $('#rvTr').selectedOptions[0].textContent].join(' · ');
+  const sub = [`기준 ${PIPE.updated || ''} (KST) · ${cond} · 출처 KIND 상장예비심사 현황`];
+  const U = {}; inP.forEach(x => { const k = rvOut(x.res); if (k === 'pend') return; [...new Set(lgSplit(x.uw))].forEach(f => { const u = U[f] = U[f] || { f, n: 0, pass: 0, fail: 0, wd: 0, dur: [] };
+    u.n++; u[k]++; if (RV_OK.has(x.res)) { const d = dd(x.a, x.r); if (d != null && d >= 0) u.dur.push(d); } }); });
+  const us = Object.values(U).sort((a, b) => b.n - a.n || b.pass - a.pass);
+  const y0 = new Date().getFullYear(), yr = []; for (let y = y0; y >= 2015; y--) yr.push(String(y));
+  const ys = yr.map(y => ({ y, ...rvSummary(base.filter(x => (x.r || '').startsWith(y))) })).filter(s => s.n);
+  const dec = inP.filter(x => rvOut(x.res) !== 'pend').sort((a, b) => (b.r || '').localeCompare(a.r || ''));
+  await xlsQuick(`심사통계_${XDAY()}.xlsx`, [
+    { name: '주관사별', title: `주관사별 심사 실적 · ${pl}`, sub, freeze: 2, bold: u => u.f === HANA, rows: us,
+      cols: [['#', u => us.indexOf(u) + 1, F.int, 5], ['상장주선인', u => u.f, null, 18], ['결정', u => u.n, F.int, 8], ['승인', u => u.pass, F.int, 8], ['미승인', u => u.fail, F.int, 8],
+        ['심사 철회', u => u.wd, F.int, 9], ['승인율', u => u.pass / u.n, F.pct, 9], ['심사기간 중앙값(일)', u => stMed(u.dur), F.int, 12], ['평균(일)', u => stAvg(u.dur), F.int, 9]] },
+    { name: '연도별', title: '연도별 예비심사 결과 (결정 연도 기준)', sub, rows: ys,
+      cols: [['결정 연도', s => s.y, null, 10], ['결정', s => s.n, F.int, 8], ['승인', s => s.pass, F.int, 8], ['미승인', s => s.fail, F.int, 8], ['심사 철회', s => s.wd, F.int, 9],
+        ['승인율', s => s.pass / s.n, F.pct, 9], ['심사기간 중앙값(일)', s => stMed(s.dur), F.int, 12], ['평균(일)', s => stAvg(s.dur), F.int, 9],
+        ['25%(일)', s => qtl(s.dur, .25), F.int, 9], ['75%(일)', s => qtl(s.dur, .75), F.int, 9]] },
+    { name: '심사 결정 목록', title: `심사 결정 목록 · ${pl} (${dec.length}건)`, sub, freeze: 2, rows: dec,
+      cols: [['결과', x => x.res, null, 14], ['회사', x => x.n, null, 22], ['시장', x => x.mk, null, 8], ['유형', x => x.lt, null, 12], ['업종', x => x.sec, null, 22],
+        ['청구일', x => XD(x.a), F.date, 11], ['결정일', x => XD(x.r), F.date, 11], ['심사기간(일)', x => dd(x.a, x.r), F.int, 10], ['상장트랙', x => rvTrackOf(x.n), null, 16],
+        ['상장주선인', x => lgSplit(x.uw).join(', '), null, 24]] },
+  ]);
+}
+
+/* ================= 보호예수 해제 ================= */
+let LK = null, LK_INIT = false, LK_M = null;
+const lkLoad = () => LK ? Promise.resolve(LK) : fetch('data/lockups.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : { items: [] }).catch(() => ({ items: [] })).then(d => (LK = d));
+function lkEvents(){
+  const ev = [];
+  (LK.items || []).forEach(it => {
+    const tl = it.lockup || [];
+    for (let i = 1; i < tl.length; i++){
+      const [m, p] = tl[i], add = p - tl[i - 1][1];
+      if (!(m > 0) || add <= 0.05) continue;
+      const dt = addMonths(it.listed, m), d = ymd(dt), sh = it.shares ? it.shares * add / 100 : null;
+      ev.push({ it, d, m, add, cum: p, sh, val: sh && it.price ? sh * it.price : null });
+    }
+  });
+  return ev;
+}
+function lkInit(){
+  if (LK_INIT) return; LK_INIT = true;
+  ['#lkWin', '#lkQ', '#lkMk', '#lkMin', '#lkSpac'].forEach(s => $(s).addEventListener('input', () => { LK_M = null; renderLockup(); }));
+  $('#lkPrev').onclick = () => { LK_M = new Date(LK_M.getFullYear(), LK_M.getMonth() - 1, 1); lkCal(); };
+  $('#lkNext').onclick = () => { LK_M = new Date(LK_M.getFullYear(), LK_M.getMonth() + 1, 1); lkCal(); };
+  $('#lkToday').onclick = () => { LK_M = null; lkCal(); };
+  const open = e => { const el = e.target.closest('[data-id]'); if (!el || !DATA.find(x => x.code === el.dataset.id)) return; $('#dUp').hidden = true; $('#dListed').hidden = false; openDetail(el.dataset.id); };
+  $('#lkBody').addEventListener('click', open); $('#lkGrid').addEventListener('click', open);
+  $('#lkXls').onclick = () => xlsBtnRun($('#lkXls'), lkExcel);
+}
+function lkFilter(ev, ignoreWin){
+  const q = $('#lkQ').value.trim().toLowerCase(), mk = $('#lkMk').value, mn = +$('#lkMin').value || 0, sp = $('#lkSpac').checked, w = +$('#lkWin').value;
+  const t0 = isoOf(new Date()), lo = w < 0 ? ymd(addMonths(t0, w)) : t0, hi = w < 0 ? t0 : ymd(addMonths(t0, w));
+  return ev.filter(e => (ignoreWin || (e.d >= lo && (w < 0 ? e.d < hi : e.d <= hi))) && e.add >= mn && (!mk || e.it.market === mk) && (sp || !e.it.spac) &&
+    (!q || [e.it.name, e.it.sector, uwS(e.it.uw)].join(' ').toLowerCase().includes(q)));
+}
+let LK_ROWS = [], LK_ALL = [];
+async function renderLockup(){
+  lkInit(); await lkLoad();
+  const ev = lkEvents(); LK_ALL = lkFilter(ev, true); LK_ROWS = lkFilter(ev).sort((a, b) => a.d.localeCompare(b.d) || (b.val || 0) - (a.val || 0));
+  const R = LK_ROWS, tot = R.reduce((s, e) => s + (e.val || 0), 0), big = R.slice().sort((a, b) => (b.val || 0) - (a.val || 0))[0];
+  const t0 = isoOf(new Date()), wk = ymd(addMonths(t0, 0.25)), w = +$('#lkWin').value;
+  $('#lkStats').innerHTML = !LK.items.length ? kcard('보호예수 해제', '데이터 없음', '다음 업데이트(평일 16:40) 후 표시') :
+    kcard($('#lkWin').selectedOptions[0].textContent + ' 해제', `${R.length}건`, `${new Set(R.map(e => e.it.code)).size}개 종목`) +
+    kcard('해제 물량 가치 합계', eok(tot), '해제 주식수 × 최근 종가') +
+    (big ? kcard('가장 큰 해제', esc(big.it.name), `${yd(big.d)} · ${eok(big.val)} · +${big.add.toFixed(1)}%p`) : '') +
+    (w > 0 ? kcard('앞으로 7일', `${R.filter(e => e.d <= wk).length}건`, eok(R.filter(e => e.d <= wk).reduce((s, e) => s + (e.val || 0), 0))) : '');
+  const COLS = ['해제일', '회사', '시장', '주관사', '구분', '해제 비율', '해제 주식수', '해제 금액', '해제 후 누적 유통', '현재 공모가 대비', '상장일'];
+  $('#lkHead').innerHTML = COLS.map((c, i) => `<th class="${i <= 4 || i === 10 ? 'l' : ''}${i === 1 ? ' stk' : ''}">${c}</th>`).join('');
+  $('#lkBody').innerHTML = R.length ? R.map(e => { const dt = daysTo(e.d);
+    return `<tr data-id="${esc(e.it.code)}"><td class="l">${yd(e.d)}<div class="mu" style="font-size:12px">${dt === 0 ? '오늘' : dt > 0 ? 'D-' + dt : (-dt) + '일 지남'}</div></td>
+      <td class="l stk"><span class="nm">${esc(e.it.name)}</span>${e.it.spac ? '<span class="chip spac">스팩합병</span>' : ''}<span class="sc">${esc(e.it.sector || '')}</span></td>
+      <td class="l">${esc(e.it.market || '')}</td><td class="l">${esc(uwS(e.it.uw) || '–')}</td><td class="l">상장 후 ${periodLabel(e.m)}</td>
+      <td><b>+${e.add.toFixed(1)}%p</b></td><td>${e.sh ? man(e.sh) : '–'}</td><td>${eok(e.val)}</td><td>${e.cum.toFixed(1)}%</td><td>${pct(e.it.retVsOffer)}</td><td class="l">${yd(e.it.listed)}</td></tr>`; }).join('')
+    : `<tr><td colspan="${COLS.length}" class="empty">${LK.items.length ? '조건에 맞는 해제 일정이 없습니다.' : '다음 업데이트 후 표시됩니다.'}</td></tr>`;
+  $('#lkCount').textContent = `${R.length}건 · 해제일 빠른 순`;
+  lkCal();
+}
+function lkCal(){
+  const now = new Date(), today = isoOf(now);
+  if (!LK_M) { const w = +$('#lkWin').value; const b = w < 0 ? addMonths(today, -1) : now; LK_M = new Date(b.getFullYear(), b.getMonth(), 1); }
+  const y = LK_M.getFullYear(), m = LK_M.getMonth();
+  $('#lkTitle').textContent = `${y}년 ${m + 1}월`;
+  const by = {}; LK_ALL.forEach(e => (by[e.d] = by[e.d] || []).push(e));
+  Object.values(by).forEach(a => a.sort((p, q) => (q.val || 0) - (p.val || 0)));
+  const first = new Date(y, m, 1), start = new Date(y, m, 1 - first.getDay()), weeks = Math.ceil((first.getDay() + new Date(y, m + 1, 0).getDate()) / 7);
+  let h = ['일', '월', '화', '수', '목', '금', '토'].map((w, i) => `<div class="wd ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</div>`).join('');
+  for (let i = 0; i < weeks * 7; i++){
+    const dt = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i), d = isoOf(dt), es = by[d] || [], dow = dt.getDay();
+    const cls = ['day', dt.getMonth() !== m && 'other', d === today && 'today', dow === 0 && 'sun', dow === 6 && 'sat'].filter(Boolean).join(' ');
+    h += `<div class="${cls}" style="cursor:default"><div class="dn"><b>${dt.getDate()}</b>${es.length > 3 ? `<span>${es.length}</span>` : ''}</div>
+      ${es.slice(0, 3).map(e => `<span class="ev tag t-수요예측" data-id="${esc(e.it.code)}" style="cursor:pointer" title="${esc(`${e.it.name} · 상장 후 ${periodLabel(e.m)} · +${e.add.toFixed(1)}%p · ${eok(e.val)}`)}">${esc(e.it.name)} +${e.add.toFixed(0)}%p</span>`).join('')}
+      ${es.length > 3 ? `<span class="more">+${es.length - 3}건</span>` : ''}
+      <span class="dots">${es.slice(0, 6).map(() => `<i class="tag t-수요예측" style="padding:0"></i>`).join('')}</span></div>`;
+  }
+  $('#lkGrid').innerHTML = h;
+}
+async function lkExcel(){
+  const R = LK_ROWS, pl = $('#lkWin').selectedOptions[0].textContent;
+  await xlsQuick(`보호예수해제_${XDAY()}.xlsx`, [{ name: '보호예수 해제', title: `보호예수 해제 일정 · ${pl} (${R.length}건)`, freeze: 2,
+    sub: [`기준 ${LK.updated || ''} (KST) · 해제 비율 ${$('#lkMin').value || 0}%p 이상${$('#lkMk').value ? ' · ' + $('#lkMk').value : ''}${$('#lkQ').value ? ' · 검색: ' + $('#lkQ').value : ''}`,
+      '증권신고서 유통가능물량 표 기준(기관 의무보유확약 물량은 빠져 있을 수 있음) · 해제 금액 = 해제 주식수 × 최근 종가'], rows: R,
+    cols: [['해제일', e => XD(e.d), F.date, 11], ['회사', e => e.it.name, null, 20], ['시장', e => e.it.market, null, 7], ['업종', e => e.it.sector, null, 22],
+      ['주관사', e => uwS(e.it.uw), null, 16], ['구분', e => '상장 후 ' + periodLabel(e.m), null, 12], ['해제 비율', e => e.add / 100, F.pct, 9],
+      ['해제 주식수', e => e.sh ? Math.round(e.sh) : null, F.int, 12], ['해제 금액(억)', e => XE(e.val), F.dec, 11], ['해제 후 누적 유통', e => e.cum / 100, F.pct, 11],
+      ['최근 종가', e => e.it.price, F.int, 10], ['현재 공모가 대비', e => XP(e.it.retVsOffer), F.pct, 11], ['상장일', e => XD(e.it.listed), F.date, 11]] }]);
 }
 
 Promise.all([
