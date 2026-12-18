@@ -2124,15 +2124,29 @@ def main():
             fair = round(bd[1] / (1 - min(ok_disc) / 100)) if ok_disc else None
         if disc_b and any(x < 0 or x >= 80 for x in disc_b):
             disc_b = None
-        bdoc = v.get("bandDoc") or bd                       # 할인율 = 1 − 희망밴드 ÷ 주당 평가가액. 문서에서 읽은 범위가
+        # 할인율 = 1 − 희망밴드 ÷ 주당 평가가액. 기준 밴드는 최종으로 고른 밴드(온전할 때):
+        # 문서 밴드가 깨졌거나([32000, 32000] 아이스크림미디어·[10000, 10000] 아이빔테크놀로지) 정정 전 밴드면(이엘피 22,000~25,000)
+        # 그 밴드로 다시 계산한 할인율이 틀림
+        bdoc = bd if sane_band(bd) else (v.get("bandDoc") or bd)
+        bdoc_raw = v.get("bandDoc")
+        stale_doc = bool(sane_band(bdoc_raw) and sane_band(bd) and list(bdoc_raw) != list(bd))
         if fair and bdoc and len(bdoc) == 2 and not it.get("spac"):   # 이 정의와 1.5%p 넘게 다르면 다른 % 를 잘못 읽은 것 → 다시 계산
             calc = sorted(round((1 - x / fair) * 100, 2) for x in bdoc)
             # 문서 할인율 범위의 폭은 밴드 폭과 맞아야 한다: (1−큰 할인율)/(1−작은 할인율) = 밴드 하단/상단.
             # 안 맞으면(예: 21.9~22.1%, 4~6%) 다른 % 를 읽은 것 → 평가가액·밴드로 다시 계산
             lo, hi = sorted(bdoc)
             off_width = disc_b and abs((1 - max(disc_b) / 100) / (1 - min(disc_b) / 100) - lo / hi) > 0.02
-            if all(0 <= x < 80 for x in calc) and (not disc_b or off_width):
+            if all(0 <= x < 80 for x in calc) and (not disc_b or off_width or stale_doc):
                 disc_b = calc
+            elif disc_b and lo < hi and min(disc_b) < max(disc_b):
+                # 문서 할인율 범위가 밴드 양 끝과 같은 평가가액을 가리키는데(1% 안) 읽은 평가가액과 3% 넘게 다르면
+                # 평가가액을 다른 숫자(조정 전 값·다른 행)로 읽은 것 → 문서 할인율이 기준으로 쓴 평가가액으로
+                # (2026-12-18 점검: 쏘카 61,934 → 65,312, 넷마블 148,312 → 198,383, 코리아에셋투자증권 8,367 → 11,547)
+                i_hi, i_lo = hi / (1 - min(disc_b) / 100), lo / (1 - max(disc_b) / 100)
+                if abs(i_hi / i_lo - 1) <= 0.01 and abs(i_hi / fair - 1) > 0.03:
+                    nf = round((i_hi + i_lo) / 2)
+                    log(f"[점검] {it['name']} 주당 평가가액 {fair} → {nf} (신고서 할인율 {disc_b}·밴드 {list(bdoc)} 기준)")
+                    fair = nf
         it["valMethod"] = v.get("method")
         it["valMult"] = v.get("appliedMult")
         it["fairValue"] = fair

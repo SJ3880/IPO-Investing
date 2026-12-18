@@ -1218,7 +1218,9 @@ async function openDetail(code){
     s('상장일 수익률(첫날 종가)', pct(r.firstDayRet)) +
     s('공모가 기준 시총', eok(r.marcapAtOffer)) + s('현재 시총', eok(r.marcapNum)) +
     s('20일 평균 거래대금', eok(r.tradeValue20)) + s('상장 후 거래일', fmt(r.tradingDays) + '일');
-  $('#dVal').innerHTML = valHtml(d.valuation, d.discountRate, r.offer, r.band);
+  // 점검으로 바로잡은 주당 평가가액·할인율(목록 값)이 있으면 원문 파싱값 대신 그 값으로 표시
+  const vFix = d.valuation ? { ...d.valuation, fairValue: r.fairValue ?? d.valuation.fairValue, discountRange: r.discBand ?? d.valuation.discountRange } : d.valuation;
+  $('#dVal').innerHTML = valHtml(vFix, d.discountRate, r.offer, r.band);
   renderTrack(r, d); renderFin(d); renderFund(d, r); renderPeer(r); renderEvents(d);
   renderLock(r, d);
   renderSummary(d);
