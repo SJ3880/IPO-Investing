@@ -256,7 +256,6 @@ footer details{margin-bottom:12px}
     <a href="#listed" data-v="listed">상장완료<span class="n" id="n-listed">–</span></a>
     <a href="#withdrawn" data-v="withdrawn">철회·미승인<span class="n" id="n-withdrawn">–</span></a>
     <a href="#comps" data-v="comps">유사 딜 찾기</a>
-    <a href="#league" data-v="league">주관사 순위</a>
     <a href="#rvstat" data-v="rvstat">심사 통계</a>
     <a href="#lockup" data-v="lockup">보호예수 해제</a>
   </nav>
@@ -367,31 +366,6 @@ footer details{margin-bottom:12px}
     <p class="note">공모 시총 = 확정공모가 × 상장예정주식수. 공모할인율·적용배수 = 증권신고서 ‘공모가격 결정방법’. 확정가 위치 = 확정공모가와 희망밴드 비교. 확약비율 = 수요예측 의무보유 확약 비율. 수익률은 모두 공모가 대비 종가(초일 = 상장일 종가, 1·3·6개월 = 그 기간이 지난 날 종가, 무상증자·액면분할은 수정주가 반영). 인수수수료 = 성과수수료 제외 기본 수수료율. 스팩합병·SPAC 자체 상장은 제외. 행을 누르면 상세가 열립니다.</p>
   </section>
 
-  <!-- 주관사 순위 -->
-  <section class="view" id="v-league">
-    <div class="bar">
-      <select id="lgPer" title="기간"></select>
-      <select id="lgMk"><option value="">시장 전체</option><option>코스닥</option><option>코스피</option></select>
-      <select id="lgBy" title="순위 기준"><option value="n">순위: 건수</option><option value="amt">순위: 공모금액</option><option value="fee">순위: 인수수수료</option></select>
-      <select id="lgAlloc" title="공동주관 딜 금액 배분"><option value="eq">공동주관 = 금액 균등 배분</option><option value="full">공동주관 = 각사 전액 인정</option></select>
-      <label class="mu" style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="lgSpac"> SPAC 상장 포함</label>
-      <label class="mu" style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="lgTr" checked> 이전상장(공모) 포함</label>
-      <label class="mu" style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="lgMg"> 스팩합병 포함(건수만)</label>
-      <div class="seg"><button id="lgXls">⬇ 엑셀로</button></div>
-    </div>
-    <div class="kw" id="lgStats" style="margin-bottom:12px"></div>
-    <div class="panel"><div class="scroll">
-      <table class="list" id="lgTable"><thead><tr id="lgHead"></tr></thead><tbody id="lgBody"></tbody></table>
-    </div></div>
-    <div id="lgDeals"></div>
-    <div class="card" style="margin-top:12px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-        <h4 style="margin:0">연도별 추이 <span class="mu" style="font-weight:400;font-size:12px" id="lgYrSub"></span></h4>
-      </div>
-      <div class="scroll" style="margin-top:8px"><table class="list" id="lgYear"></table></div>
-    </div>
-    <p class="note">주관사 = 증권신고서상 대표·공동주관회사(인수단만 참여한 경우는 ‘인수단 참여’ 열에 따로 셈). 공동주관 딜의 공모금액·인수수수료는 기본적으로 주관사 수로 똑같이 나눴습니다(실제 인수비율과 다를 수 있음, 위에서 ‘각사 전액 인정’으로 바꿀 수 있음). 인수수수료 = 성과수수료 제외 기본 수수료 총액(증권신고서). 회사명은 현재 사명으로 합산: 대우·미래에셋대우→미래에셋, 하나대투·하나금융투자→하나, 현대증권·KB투자증권→KB, HMC→현대차, 동부·DB금융투자→DB, 하이투자→iM, 이베스트→LS, KTB→다올, 신한금융투자→신한투자, LIG→케이프. 스팩합병 상장은 공모가 아니어서 기본 제외(‘스팩합병 포함’을 켜면 합병 주관 건수만 더함, 금액·수수료는 0). 행을 누르면 그 회사의 딜 목록이 아래에 나옵니다.</p>
-  </section>
 
   <!-- 심사 통계 -->
   <section class="view" id="v-rvstat">
@@ -421,7 +395,7 @@ footer details{margin-bottom:12px}
       <h4 style="margin:0 0 8px">연도별 <span class="mu" style="font-weight:400;font-size:12px">· 결정 연도 기준(위 기간 선택과 무관)</span></h4>
       <div class="scroll"><table class="list" id="rvYear"></table></div>
     </div>
-    <p class="note">출처: KIND 상장예비심사 현황(2015년~, 코넥스·리츠 제외). 승인 = ‘심사 승인’·‘상장 승인’, 승인 후 공모·상장을 철회했거나 승인효력이 끝난 회사도 심사는 통과했으므로 승인으로 셉니다(이 경우 승인일이 남아 있지 않아 심사기간 계산에서는 빠짐). 승인율 = 승인 ÷ (승인 + 미승인 + 심사 철회). 심사기간 = 청구일 → 결정일(달력 기준 일수). 상장트랙은 상장까지 간 회사만 확인할 수 있어 트랙 필터를 고르면 철회·미승인 회사는 빠집니다. 공동 상장주선인은 각 회사에 1건씩 셉니다. 회사명은 현재 사명으로 합산(주관사 순위 탭과 같음).</p>
+    <p class="note">출처: KIND 상장예비심사 현황(2015년~, 코넥스·리츠 제외). 승인 = ‘심사 승인’·‘상장 승인’, 승인 후 공모·상장을 철회했거나 승인효력이 끝난 회사도 심사는 통과했으므로 승인으로 셉니다(이 경우 승인일이 남아 있지 않아 심사기간 계산에서는 빠짐). 승인율 = 승인 ÷ (승인 + 미승인 + 심사 철회). 심사기간 = 청구일 → 결정일(달력 기준 일수). 상장트랙은 상장까지 간 회사만 확인할 수 있어 트랙 필터를 고르면 철회·미승인 회사는 빠집니다. 공동 상장주선인은 각 회사에 1건씩 셉니다. 회사명은 현재 사명으로 합산(대우·미래에셋대우→미래에셋, 하나대투·하나금융투자→하나, 현대증권·KB투자증권→KB, HMC→현대차, 동부·DB금융투자→DB, 하이투자→iM, 이베스트→LS, KTB→다올, 신한금융투자→신한투자, LIG→케이프).</p>
   </section>
 
   <!-- 보호예수 해제 -->
@@ -944,17 +918,16 @@ function drawMonthly(){
 
 /* ---------- 탭 이동 ---------- */
 function setView(v){
-  const SPECIAL = ['overview', 'comps', 'league', 'rvstat', 'lockup'];
+  const SPECIAL = ['overview', 'comps', 'rvstat', 'lockup'];
   if (!TABS[v] && !SPECIAL.includes(v)) v = 'overview';
   VIEW = v; sortKey = null; sortDir = -1; closeDetail();
   document.querySelectorAll('#tabbar a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
   $('#v-overview').classList.toggle('on', v === 'overview');
   $('#v-comps').classList.toggle('on', v === 'comps');
-  $('#v-league').classList.toggle('on', v === 'league');
   $('#v-rvstat').classList.toggle('on', v === 'rvstat');
   $('#v-lockup').classList.toggle('on', v === 'lockup');
   $('#v-list').classList.toggle('on', !SPECIAL.includes(v));
-  if (v === 'overview') renderOverview(); else if (v === 'comps') renderComps(); else if (v === 'league') renderLeague(); else if (v === 'rvstat') renderRvStat(); else if (v === 'lockup') renderLockup(); else { fillYears(); renderList(); }
+  if (v === 'overview') renderOverview(); else if (v === 'comps') renderComps(); else if (v === 'rvstat') renderRvStat(); else if (v === 'lockup') renderLockup(); else { fillYears(); renderList(); }
 }
 function fillYears(){
   const cur = $('#yr').dataset.init ? $('#yr').value : '', ys = [];
@@ -1719,7 +1692,7 @@ async function compsExcel(){
     sub: [`기준 ${PIPE.updated || META.updated || ''} (KST) · 출처 KIND·DART·KRX · 수익률은 공모가 대비 종가`], pre, cols, rows }]);
 }
 
-/* ================= 주관사 순위 ================= */
+/* ================= 증권사 이름 정리(심사 통계용) ================= */
 const LG_FULL = {한투: '한국투자증권', NH: 'NH투자증권', 미래: '미래에셋증권', '미래(대우)': '미래에셋증권', KB: 'KB증권', 삼성: '삼성증권', 하나: '하나증권',
   키움: '키움증권', 대신: '대신증권', 유진: '유진투자증권', IBK: 'IBK투자증권', 신영: '신영증권', 신한: '신한투자증권', 한화: '한화투자증권', 하이: 'iM증권', iM: 'iM증권',
   DB: 'DB증권', 교보: '교보증권', 유안타: '유안타증권', 상상인: '상상인증권', SK: 'SK증권', 현대차: '현대차증권', BNK: 'BNK투자증권', 메리츠: '메리츠증권',
@@ -1729,136 +1702,6 @@ const lgFirm = s => { const c = String(s || '').replace(/\s|\(주\)|㈜|주식�
   if (/^현대증권/.test(c)) return 'KB증권'; const k = uwOne(c); return k ? (LG_FULL[k] || k) : ''; };
 const lgSplit = v => (Array.isArray(v) ? v : String(v || '').replace(/(증권)회사\s*서울지점|\s*서울지점/g, '$1').split(/[,·/]|(?<=증권(?:\(주\))?)(?=[^\s,·/(])/)).map(lgFirm).filter(Boolean);
 const HANA = '하나증권';
-let LG_SEL = null, LG_INIT = false;
-function lgInit(){
-  if (LG_INIT) return; LG_INIT = true;
-  const y0 = new Date().getFullYear(), ys = []; for (let y = y0; y >= 2015; y--) ys.push(y);
-  $('#lgPer').innerHTML = ys.map(y => `<option value="${y}">${y}년</option>`).join('') +
-    '<option value="r1">최근 1년</option><option value="r3">최근 3년</option><option value="r5">최근 5년</option><option value="all">2015년~ 전체</option>';
-  ['#lgPer', '#lgMk', '#lgBy', '#lgAlloc', '#lgSpac', '#lgTr', '#lgMg'].forEach(s => $(s).addEventListener('input', () => { renderLeague(); }));
-  $('#lgBody').addEventListener('click', e => { const tr = e.target.closest('tr[data-f]'); if (!tr) return;
-    LG_SEL = LG_SEL === tr.dataset.f ? null : tr.dataset.f; renderLeague(); if (LG_SEL) $('#lgDeals').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-  $('#lgDeals').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (!tr || !DATA.find(x => x.code === tr.dataset.id)) return;
-    $('#dUp').hidden = true; $('#dListed').hidden = false; openDetail(tr.dataset.id); });
-  $('#lgXls').onclick = () => xlsBtnRun($('#lgXls'), leagueExcel);
-}
-// 딜 목록(기간 필터 전): 일반 공모 + (선택) SPAC 자체 상장
-function lgDeals(){
-  const mk = $('#lgMk').value, tr = $('#lgTr').checked;
-  const D = DATA.filter(x => !x.spac && x.offer && x.offerAmount && x.listed && (tr || x.listType === '신규상장')).map(x => {
-    const lead = [...new Set(lgSplit(x.uwLead && x.uwLead.length ? x.uwLead : x.underwriters))];
-    const syn = [...new Set(lgSplit(x.underwriters))].filter(f => !lead.includes(f));
-    return { x, code: x.code, name: x.name, listed: x.listed, market: x.market, track: x.track, amt: x.offerAmount, fee: x.uwFeeAmtDoc || x.uwFee || null, lead, syn };
-  });
-  const S = $('#lgSpac').checked ? SPACL.filter(x => x.listed && x.offerAmount).map(x => ({ x, code: x.code, name: x.name, listed: x.listed, market: x.market,
-    track: 'SPAC', amt: x.offerAmount, fee: null, lead: [...new Set(lgSplit(x.uw || x.uwLead))], syn: [], spac: true })) : [];
-  const G = $('#lgMg').checked ? DATA.filter(x => x.spac && x.listed).map(x => ({ x, code: x.code, name: x.name, listed: x.listed, market: x.market,
-    track: '스팩합병', amt: 0, fee: null, lead: [...new Set(lgSplit(x.uwLead && x.uwLead.length ? x.uwLead : x.underwriters))], syn: [], spac: true })) : [];
-  return D.concat(S, G).filter(d => !mk || d.market === mk);
-}
-function lgInPeriod(d, p){
-  if (/^\d{4}$/.test(p)) return d.listed.startsWith(p);
-  if (p === 'all') return true;
-  return -daysTo(d.listed) <= +p.slice(1) * 365.25;
-}
-function lgAgg(deals){
-  const full = $('#lgAlloc').value === 'full', M = {};
-  const get = f => M[f] = M[f] || { f, n: 0, syn: 0, amt: 0, fee: 0, feeN: 0, rates: [], tech: 0, top: 0, bandN: 0, first: [], now: [], deals: [] };
-  deals.forEach(d => {
-    const k = d.lead.length || 1, w = full ? 1 : 1 / k;
-    d.lead.forEach(f => { const m = get(f); m.n++; m.amt += d.amt * w; if (d.fee) { m.fee += d.fee * w; m.feeN++; }
-      m.deals.push(d); const x = d.x;
-      if (x.feeRate != null && !d.spac) m.rates.push(x.feeRate);
-      if (!d.spac && d.track && d.track !== '일반') m.tech++;
-      const b = d.spac ? null : fixBand(x); if (b != null) { m.bandN++; if (b > 0) m.top++; }
-      if (!d.spac) { m.first.push(x.firstDayRet); m.now.push(x.retVsOffer); } });
-    d.syn.forEach(f => { get(f).syn++; });
-  });
-  return Object.values(M);
-}
-const lgKey = () => $('#lgBy').value;
-const lgSortF = k => (a, b) => (b[k] - a[k]) || (b.n - a.n) || (b.amt - a.amt) || a.f.localeCompare(b.f);
-function renderLeague(){
-  lgInit();
-  const p = $('#lgPer').value, all = lgDeals(), deals = all.filter(d => lgInPeriod(d, p));
-  const k = lgKey(), rows = lgAgg(deals).filter(m => m.n > 0).sort(lgSortF(k));
-  const totA = deals.reduce((s, d) => s + d.amt, 0), totF = deals.reduce((s, d) => s + (d.fee || 0), 0);
-  const rankOf = (key, f) => { const r = lgAgg(deals).filter(m => m.n > 0).sort(lgSortF(key)); const i = r.findIndex(m => m.f === f); return i < 0 ? null : i + 1; };
-  const hn = rows.find(m => m.f === HANA);
-  const pl = $('#lgPer').selectedOptions[0].textContent;
-  $('#lgStats').innerHTML =
-    kcard(`${pl} 상장 딜`, `${deals.length}건`, `공모금액 ${eok(totA)}`) +
-    kcard('인수수수료 합계', eok(totF), '성과수수료 제외 · 신고서 기준') +
-    (rows[0] ? kcard(`1위 (${$('#lgBy').selectedOptions[0].textContent.replace('순위: ', '')})`, esc(rows[0].f), `${rows[0].n}건 · ${eok(rows[0].amt)}`) : '') +
-    kcard('하나증권', hn ? `건수 ${rankOf('n', HANA)}위 · 금액 ${rankOf('amt', HANA)}위` : '주관 실적 없음',
-      hn ? `수수료 ${rankOf('fee', HANA)}위 · ${hn.n}건 · ${eok(hn.amt)}` : '');
-  const share = (v, t) => t ? (v / t * 100).toFixed(1) + '%' : '–';
-  const COLS = ['순위', '주관사', '주관 건수', '인수단 참여', '공모금액', '금액 점유율', '인수수수료', '수수료 점유율', '수수료율 (중앙값)', '특례·성장 트랙', '확정가 상단 이상', '초일 (중앙값)', '현재 공모가 대비 (중앙값)', '공모가 위 비율'];
-  $('#lgHead').innerHTML = COLS.map((c, i) => `<th class="${i === 1 ? 'l stk' : ''}">${c}</th>`).join('');
-  $('#lgBody').innerHTML = rows.length ? rows.map((m, i) => {
-    const nowN = m.now.filter(v => v != null), up = nowN.filter(v => v > 0).length;
-    const hl = m.f === HANA ? ' style="background:rgba(31,138,91,.10);font-weight:700"' : m.f === LG_SEL ? ' style="background:var(--panel2)"' : '';
-    return `<tr data-f="${esc(m.f)}"${hl}><td>${i + 1}</td><td class="l stk">${esc(m.f)}${m.f === LG_SEL ? ' ▾' : ''}</td><td>${m.n}</td><td>${m.syn || '<span class="mu">–</span>'}</td>
-      <td>${eok(m.amt)}</td><td>${share(m.amt, totA)}</td><td>${m.feeN ? eok(m.fee) : '<span class="mu">–</span>'}</td><td>${m.feeN ? share(m.fee, totF) : '–'}</td>
-      <td>${m.rates.length ? f2(Math.round(stMed(m.rates) * 100) / 100) + '%' : '<span class="mu">–</span>'}</td>
-      <td>${m.tech ? m.tech + '건' : '<span class="mu">–</span>'}</td>
-      <td>${m.bandN ? Math.round(m.top / m.bandN * 100) + '%' : '<span class="mu">–</span>'}</td>
-      <td>${pct(stMed(m.first))}</td><td>${pct(stMed(m.now))}</td><td>${nowN.length ? Math.round(up / nowN.length * 100) + '%' : '<span class="mu">–</span>'}</td></tr>`; }).join('')
-    : `<tr><td colspan="${COLS.length}" class="empty">해당 기간에 상장한 공모 딜이 없습니다.</td></tr>`;
-  // 선택한 주관사의 딜 목록
-  const sel = LG_SEL && rows.find(m => m.f === LG_SEL);
-  $('#lgDeals').innerHTML = !sel ? '' : `<div class="card" style="margin-top:12px"><h4 style="margin:0 0 8px">${esc(sel.f)} · ${pl} 주관 딜 ${sel.n}건</h4>
-    <div class="scroll"><table class="list"><thead><tr><th class="l">회사</th><th class="l">상장일</th><th class="l">시장</th><th class="l">트랙</th><th class="l">공동주관</th><th>공모금액</th><th>인수수수료</th><th>수수료율</th><th>초일</th><th>현재 공모가 대비</th></tr></thead><tbody>
-    ${sel.deals.slice().sort((a, b) => b.listed.localeCompare(a.listed)).map(d => `<tr data-id="${esc(d.code)}"><td class="l"><span class="nm">${esc(d.name)}</span>${d.spac ? `<span class="chip spac">${d.track === '스팩합병' ? '스팩합병' : 'SPAC'}</span>` : ''}<span class="sc">${esc(d.x.sector || '')}</span></td>
-      <td class="l">${yd(d.listed)}</td><td class="l">${esc(d.market)}</td><td class="l">${esc(d.track || '–')}</td><td class="l">${esc(d.lead.filter(f => f !== sel.f).join(', ') || '단독')}</td>
-      <td>${eok(d.amt)}</td><td>${d.fee ? eok(d.fee) : '<span class="mu">–</span>'}</td><td>${!d.spac && d.x.feeRate != null ? f2(d.x.feeRate) + '%' : '<span class="mu">–</span>'}</td>
-      <td>${d.spac ? '<span class="mu">–</span>' : pct(d.x.firstDayRet)}</td><td>${d.spac ? '<span class="mu">–</span>' : pct(d.x.retVsOffer)}</td></tr>`).join('')}
-    </tbody></table></div></div>`;
-  renderLgYear(all);
-}
-function lgYearData(all){
-  const k = lgKey(), y0 = new Date().getFullYear(), ys = []; for (let y = 2015; y <= y0; y++) ys.push(String(y));
-  const per = {}; ys.forEach(y => { const r = lgAgg(all.filter(d => d.listed.startsWith(y))).filter(m => m.n > 0).sort(lgSortF(k));
-    per[y] = {}; r.forEach((m, i) => per[y][m.f] = { v: m[k], r: i + 1 }); });
-  const tot = lgAgg(all).filter(m => m.n > 0).sort(lgSortF(k));
-  const firms = tot.slice(0, 15).map(m => m.f); if (!firms.includes(HANA) && tot.some(m => m.f === HANA)) firms.push(HANA);
-  return { ys, per, firms, k };
-}
-function renderLgYear(all){
-  const { ys, per, firms, k } = lgYearData(all);
-  const v = x => k === 'n' ? x + '건' : eok(x);
-  $('#lgYrSub').textContent = `· ${$('#lgBy').selectedOptions[0].textContent.replace('순위: ', '')} 기준, 2015년~ 누적 상위 15곳${$('#lgMk').value ? ' · ' + $('#lgMk').value : ''} · 작은 숫자 = 그해 순위`;
-  $('#lgYear').innerHTML = `<thead><tr><th class="l stk">주관사</th>${ys.map(y => `<th>${y}</th>`).join('')}</tr></thead><tbody>` +
-    firms.map(f => `<tr${f === HANA ? ' style="background:rgba(31,138,91,.10);font-weight:700"' : ''}><td class="l stk">${esc(f)}</td>${ys.map(y => { const c = per[y][f];
-      return `<td>${c && c.v ? `${v(c.v)}<div class="mu" style="font-size:11px">${c.r}위</div>` : '<span class="mu">–</span>'}</td>`; }).join('')}</tr>`).join('') + '</tbody>';
-}
-async function leagueExcel(){
-  const p = $('#lgPer').value, all = lgDeals(), deals = all.filter(d => lgInPeriod(d, p)), k = lgKey();
-  const rows = lgAgg(deals).filter(m => m.n > 0).sort(lgSortF(k));
-  const totA = deals.reduce((s, d) => s + d.amt, 0), totF = deals.reduce((s, d) => s + (d.fee || 0), 0);
-  const pl = $('#lgPer').selectedOptions[0].textContent;
-  const cond = [pl, $('#lgMk').value || '시장 전체', $('#lgBy').selectedOptions[0].textContent, $('#lgAlloc').selectedOptions[0].textContent,
-    $('#lgSpac').checked ? 'SPAC 포함' : 'SPAC 제외', $('#lgTr').checked ? '이전상장 포함' : '신규상장만', $('#lgMg').checked ? '스팩합병 포함(건수)' : '스팩합병 제외'].join(' · ');
-  const sub = [`기준 ${PIPE.updated || META.updated || ''} (KST) · ${cond}`, '공동주관 딜 금액·수수료는 선택한 방식으로 배분(균등 배분은 실제 인수비율과 다를 수 있음) · 사명은 현재 사명으로 합산'];
-  const S1 = { name: '주관사 순위', title: `주관사 순위 · ${pl} (${deals.length}건)`, sub, freeze: 2, bold: m => m.f === HANA, rows,
-    cols: [['순위', m => rows.indexOf(m) + 1, F.int, 6], ['주관사', m => m.f, null, 18], ['주관 건수', m => m.n, F.int, 9], ['인수단 참여', m => m.syn || null, F.int, 9],
-      ['공모금액(억)', m => XE(m.amt), F.eok, 12], ['금액 점유율', m => totA ? m.amt / totA : null, F.pct, 10],
-      ['인수수수료(억)', m => m.feeN ? XE(m.fee) : null, F.dec, 12], ['수수료 점유율', m => m.feeN && totF ? m.fee / totF : null, F.pct, 10],
-      ['수수료율(중앙값)', m => XP(stMed(m.rates)), F.pct2, 11], ['특례·성장 트랙(건)', m => m.tech || null, F.int, 11],
-      ['확정가 상단 이상', m => m.bandN ? m.top / m.bandN : null, F.pct, 11], ['초일(중앙값)', m => XP(stMed(m.first)), F.pct, 10],
-      ['현재 공모가 대비(중앙값)', m => XP(stMed(m.now)), F.pct, 12],
-      ['공모가 위 비율', m => { const a = m.now.filter(v => v != null); return a.length ? a.filter(v => v > 0).length / a.length : null; }, F.pct, 10]] };
-  const Y = lgYearData(all);
-  const S2 = { name: '연도별 추이', title: `연도별 ${$('#lgBy').selectedOptions[0].textContent.replace('순위: ', '')} (2015년~ 누적 상위 15곳)`, sub: [sub[0].replace(pl + ' · ', '2015년~ 연도별 · ')], freeze: 1, bold: f => f === HANA,
-    rows: Y.firms, cols: [['주관사', f => f, null, 18]].concat(Y.ys.flatMap(y => [[`${y}`, f => { const c = Y.per[y][f]; return c ? (Y.k === 'n' ? c.v : XE(c.v)) : null; }, Y.k === 'n' ? F.int : F.eok, 9],
-      [`${y} 순위`, f => (Y.per[y][f] || {}).r || null, F.int, 6]])) };
-  const S3 = { name: '딜 목록', title: `${pl} 상장 딜 (${deals.length}건)`, sub: [sub[0]], freeze: 2, rows: deals.slice().sort((a, b) => b.listed.localeCompare(a.listed)),
-    cols: [['상장일', d => XD(d.listed), F.date, 11], ['회사', d => d.name, null, 20], ['시장', d => d.market, null, 7], ['트랙', d => d.track, null, 16],
-      ['주관사', d => d.lead.join(', '), null, 26], ['인수단', d => d.syn.join(', ') || null, null, 26], ['공모금액(억)', d => XE(d.amt), F.eok, 11],
-      ['인수수수료(억)', d => d.fee ? XE(d.fee) : null, F.dec, 11], ['수수료율', d => d.spac ? null : XP(d.x.feeRate), F.pct2, 9],
-      ['초일', d => d.spac ? null : XP(d.x.firstDayRet), F.pct, 9], ['현재 공모가 대비', d => d.spac ? null : XP(d.x.retVsOffer), F.pct, 11]] };
-  await xlsQuick(`주관사순위_${pl.replace(/\s/g, '')}_${XDAY()}.xlsx`, [S1, S2, S3]);
-}
 
 /* ================= 심사 통계 ================= */
 const RV_OK = new Set(['심사 승인', '상장 승인']);
