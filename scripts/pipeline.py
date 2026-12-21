@@ -160,7 +160,20 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print,
                    "수요예측 후 45일 경과" if ds and (today - ds).days > 45 else None)
             if why:
                 if recent and why != "이미 상장":
-                    skipped.append({"name": name, "filed": iso(filed), "why": why})
+                    # 철회신고서를 냈는데 옛 상장예정일이 지나 '상장예정일 지남'으로 빠지면 공모 진행·심사승인·철회 어디에도 안 남음
+                    # (이노보테라퓨틱스 2026-12: 12-04 철회신고서 → 12-20 갱신에서 사라짐) → 빠지는 이유보다 철회 확인을 먼저
+                    wdt = None
+                    if withdrawn_fn and not sp:
+                        try:
+                            wdt = withdrawn_fn(name, filed or ds or ss)
+                        except Exception as e:
+                            log(f"  - {name} 철회신고서 확인 실패: {e}")
+                    if wdt:
+                        skipped.append({"name": name, "filed": iso(filed), "why": f"철회신고서 {wdt}"})
+                        wd_offer.append({"name": name, "date": wdt,
+                                         "row": {"uw": str(r.get("상장주선인") or "").strip() or None}})
+                    else:
+                        skipped.append({"name": name, "filed": iso(filed), "why": why})
                 continue
             if ds and today < ds:
                 stage = "신고서 제출"
@@ -249,6 +262,12 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print,
             oa = doc_offer_amount(row.get("fundDoc"), row.get("oldShareRatio"))
             if oa and row["offer"]:
                 row["amount"], row["amountHi"] = int(oa), None             # 원문(확정공모가 기준) 공모금액
+                # 밴드 하단 미달 확정 때 정정으로 공모주식수를 줄이는 경우(인터엑스 300만 → 240만주, 데스틴파워 220만 → 200만주):
+                # 주요정보 주식수는 옛 값이라 원문 확정 공모금액 ÷ 확정 공모가로 맞춤(상장완료 쪽 update.py 와 같은 규칙)
+                sh_doc = round(oa / row["offer"])
+                if sh and sh_doc != sh and 0.3 <= sh_doc / sh <= 1.5:
+                    log(f"  - {name}: 공모주식수 {sh:,} → {sh_doc:,} (원문 확정 공모금액 ÷ 확정 공모가)")
+                    row["shares"] = sh_doc
             od = doc_old_ratio(row.get("fundDoc"), row.get("amount"))   # 구주매출 비중은 원문 조달 내역 기준
             if od is not None:
                 row["oldShareRatio"] = od

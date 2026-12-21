@@ -759,6 +759,15 @@ def quality_pass(items, log=print):
                 nv = round(v * oa / fb)
                 fx(it, "인수수수료 금액(확정 공모금액 기준)", v, nv)
                 v = nv
+                # 기본+성과 합계 비율로 맞았으면(기본 비율로는 안 맞음) 위 확정 합계 규칙처럼 기본 몫만 인수수수료로, 나머지는 성과수수료
+                # (영광와이케이엠씨 4.63% = (3.0% + 1.5%) × 1.03 → 기본 3.09% + 성과 1.5%×1.03)
+                if (len(rates) > 1 and it.get("uwPerfFee") is None
+                        and abs(v / oa * 100 / rates[1] - 1) < abs(v / oa * 100 / rates[0] - 1)
+                        and min(abs(v / oa * 100 / (rd * m) - 1) for m in (1, 1.03)) > 0.05):
+                    base = round(v * rd / (rd + pf))
+                    fx(it, "인수수수료(확정 공모금액 기준 합계에서 성과수수료 분리)", v, base)
+                    it["uwPerfFee"] = v - base
+                    v = base
                 break
         it["uwFeeAmtDoc"] = v
         it["uwFee"] = v
