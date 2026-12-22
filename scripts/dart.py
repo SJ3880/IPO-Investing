@@ -437,7 +437,15 @@ class Dart:
                     e["tag"] = tag
                     events.append(e)
                     break
-        return [fmt(r) for r in rows[:n]], events[:15]
+        # 최근 15건만 자르면 지분변동 보고서가 몰린 회사는 몇 달 전 메자닌(CB·BW·EB)·유상증자 같은 주요 이벤트가 밀려나
+        # 'mezz' 표시가 날마다 켜졌다 꺼짐(바이브컴퍼니·덴티스 2026-12) → 잘린 뒤에도 종류별 가장 최근 1건은 남김
+        keep = events[:15]
+        tags = {e["tag"] for e in keep}
+        for e in events[15:]:
+            if e["tag"] not in tags:
+                keep.append(e)
+                tags.add(e["tag"])
+        return [fmt(r) for r in rows[:n]], keep
 
     def financials(self, corp_code):
         """가장 최근 정기보고서의 매출·영업이익·순이익 (이번 기 vs 전년 동기)"""

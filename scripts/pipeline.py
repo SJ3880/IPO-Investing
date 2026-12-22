@@ -8,6 +8,13 @@ from datetime import date, timedelta
 from statistics import median
 
 
+def clean_name(name):
+    """표시용 회사명: KIND 원문의 '(주)'·'㈜'·'주식회사'·'농업회사법인' 같은 법인 표기 떼기(예: '(주) 이녹스에코엠' → '이녹스에코엠')"""
+    s = str(name or "").strip()
+    s = re.sub(r"\(\s*주\s*\)|㈜|주식회사|^농업회사법인\s*", " ", s)
+    return re.sub(r"\s+", " ", s).strip() or str(name or "").strip()
+
+
 def norm(name):
     s = str(name or "")
     s = re.sub(r"\((유가|코스닥|코넥스|주|구\s*[^)]*)\)", "", s)
@@ -126,7 +133,7 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print,
     wd_offer = []                                   # 신고서 낸 뒤 철회신고서를 낸 회사(KIND 반영 전에도 공모 진행에서 뺌)
     if pub_df is not None and len(pub_df):
         for _, r in pub_df.iterrows():
-            name = str(r.get("회사명") or "").strip()
+            name = clean_name(r.get("회사명"))
             if not name:
                 continue
             sp = spac_ipo(name)
@@ -316,7 +323,7 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print,
             spac_ld[k] = x["listed"]
     if inv_df is not None and len(inv_df):
         for _, r in inv_df.iterrows():
-            name = str(r.get("name") or "").strip()
+            name = clean_name(r.get("name"))
             lt = str(r.get("listType") or "")
             if not name or "재상장" in lt:
                 continue                    # 재상장은 제외(스팩 자체 상장은 spacIpo 로 표시해 포함)

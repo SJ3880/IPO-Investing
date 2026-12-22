@@ -1538,8 +1538,12 @@ def dart_detail(dt, code, name, listed, det, ai_budget, heavy=True, spac=False, 
             det["estkVer"] = 3
         except Exception as e:
             log(f"  - {name} 주요정보 실패: {e}")
-    det["disclosures"], det["events"] = dt.recent_disclosures(corp)
-    det["discAt"] = date.today().isoformat()
+    _disc, _ev = dt.recent_disclosures(corp)
+    _old_d = (det.get("disclosures") or [{}])[0].get("date") or ""
+    if _disc or _old_d < (date.today() - timedelta(days=330)).isoformat():
+        # 상장사는 1년 안에 정기보고서가 꼭 있음 — 빈 목록은 DART 호출 실패(한도 등)라서 지난 값 유지(메자닌 표시가 꺼지지 않게)
+        det["disclosures"], det["events"] = _disc, _ev
+        det["discAt"] = date.today().isoformat()
     fin_at = det.get("finAt")
     if not fin_at or (date.today() - date.fromisoformat(fin_at)).days >= 14:
         try:
