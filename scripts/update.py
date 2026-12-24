@@ -1861,7 +1861,10 @@ def main():
             "tradeValue20": round(sum(val20) / len(val20)) if val20 else None,
             **({"delisted": True} if dl else {}),
             **({"spac": True, "baseSrc": "직접 입력" if manual.get(code) else sp.get("baseSrc"),
-                "uw38": sp.get("uw"), "spacApplied": sp["applied"].isoformat() if sp.get("applied") else None,
+                "uw38": sp.get("uw"),
+                # 예비심사 목록과 이름이 한 번 안 맞으면(KIND 응답 차이) 청구일이 사라졌다 돌아오므로 지난 값 유지(오아 2026-12-24)
+                "spacApplied": (sp["applied"].isoformat() if sp.get("applied")
+                                else (prev.get(code) or {}).get("spacApplied")),
                 "spacRcpNo": sp.get("rcpNo")} if sp else {}),
         })
         if (i + 1) % 25 == 0:
@@ -2106,6 +2109,13 @@ def main():
                 # (2026-12-17: 알지노믹스 38 1,871 vs 계산 849, 필에너지 1,812 vs 1,275 — 계산 분모가 배정 범위 상단이라 낮게/높게 나옴)
                 log(f"[점검] {it['name']} 기관경쟁률 투자설명서 계산값 {vd}(배정주식수 기준 추정) vs 38 {v38} → 38 유지")
                 it["instCompDoc"] = vd
+                it[k_ + "Src"] = "38"
+                continue
+            if k_ == "commit" and v38 is not None and abs(v38 - vd) > max(1.0, 0.1 * v38):
+                # 확약비율이 38(회사 발표)과 크게 다르면 투자설명서 표를 잘못 읽은 것(확약 기간 행을 빠뜨리거나 두 번 셈)으로 보고 38 유지
+                # (2026-12-24 확인: 케이엔알시스템 발표 31.86% vs 표 읽기 15.93%, 큐리오시스 발표 55.67%(15일+1개월+3개월 합) vs 67.57%)
+                log(f"[점검] {it['name']} 확약비율 투자설명서 표 읽기 {vd}% vs 38 {v38}% → 차이가 커서 38 유지")
+                it["commitDoc"] = vd
                 it[k_ + "Src"] = "38"
                 continue
             if v38 is not None and abs(v38 - vd) > max(1 if k_ == "instComp" else 0.5, 0.02 * v38):
