@@ -340,7 +340,7 @@
   "track": "이익미실현(테슬라)",
   "techGrades": null,
   "listDate": null,
-  "rcpNo": "20261207000209",
+  "rcpNo": "20261224000178",
   "offer": null,
   "band": [
    22800,
@@ -375,6 +375,17 @@
   "band": [
    7000,
    9000
+  ]
+ },
+ "비앤비코리아": {
+  "track": "일반",
+  "techGrades": null,
+  "listDate": null,
+  "rcpNo": "20261223000712",
+  "offer": null,
+  "band": [
+   60000,
+   70000
   ]
  }
 }
