@@ -2216,6 +2216,10 @@ def main():
             # 원문 총액이 신주 몫만(공모주식수 × 공모가 × (1 − 구주매출 비중))인 문서 → 쓰지 않고 공모주식수 × 공모가
             # (우리손에프앤지: 원문 201억 = 1,821만주 × 2,210원 × 50%, 확정 인수대가 12.07억 = 402억 × 3.0%)
             oa = None
+        if not oa and not it.get("spac"):
+            oa = dartlib.doc_offer_amount_cut(fd, it.get("offer"), det.get("shares"), it.get("band"), det.get("oldShareRatio"))
+            if oa:
+                log(f"[점검] {it['name']} 공모금액 {det['shares'] * it['offer']:,} → 원문 확정 총액 {oa:,} (밴드 하단 미만 확정 때 공모주식수 축소)")
         if oa and not it.get("spac"):
             it["offerAmount"] = oa                                # 원문(확정공모가 기준) 공모금액이 가장 정확
             if it.get("offer"):

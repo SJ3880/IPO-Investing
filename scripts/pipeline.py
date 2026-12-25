@@ -267,6 +267,9 @@ def build(today, listed_items, pub_df, inv_df, demand38, enrich=None, log=print,
             from dart import doc_old_ratio
             from dart import doc_offer_amount
             oa = doc_offer_amount(row.get("fundDoc"), row.get("oldShareRatio"))
+            if not oa and not sp:                        # 밴드 하단 미만 확정 + 정정으로 주식수 축소(제논 220만 → 176만주, KIND 140.8억)
+                from dart import doc_offer_amount_cut
+                oa = doc_offer_amount_cut(row.get("fundDoc"), row.get("offer"), sh, row.get("band"), row.get("oldShareRatio"))
             if oa and row["offer"]:
                 row["amount"], row["amountHi"] = int(oa), None             # 원문(확정공모가 기준) 공모금액
                 # 밴드 하단 미달 확정 때 정정으로 공모주식수를 줄이는 경우(인터엑스 300만 → 240만주, 데스틴파워 220만 → 200만주):

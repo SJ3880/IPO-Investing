@@ -265,6 +265,22 @@ def doc_offer_amount(fd, old_ratio=None):
     return fd["gross"]
 
 
+def doc_offer_amount_cut(fd, offer, shares, band, old_ratio=None):
+    """밴드 하단 미만으로 확정하면서 정정으로 공모주식수를 줄인 경우(제논 220만 → 176만주, 다비오 100만 → 85만주):
+    원문 조달 내역의 확정공모가 기준 총액이 확정 공모가로 딱 나눠떨어지고(100주 단위) 주요정보 주식수보다 적으면
+    산식 검증(math)이 안 맞아도 그 총액을 확정 공모금액으로 쓴다. 구주매출이 있는데 매출 줄이 없는 문서(신주 몫만)는 제외"""
+    if not fd or not fd.get("gross") or "확정" not in (fd.get("basis") or "") or not offer or not shares:
+        return None
+    if (old_ratio or 0) > 0 and not fd.get("sell"):
+        return None
+    if not band or not isinstance(band, (list, tuple)) or not band[0] or offer >= band[0]:
+        return None
+    g = fd["gross"]
+    if g % offer or (g // offer) % 100:
+        return None
+    return g if 0.5 <= (g // offer) / shares < 0.98 else None
+
+
 def doc_old_ratio(fd, total):
     """원문 조달 내역으로 구주매출 비중(%). 산식이 맞고 원문 총공모금액이 사이트 공모금액(주식수×공모가)과 같을 때만"""
     if (not fd or not fd.get("math") or not fd.get("gross") or not total or not fd.get("sell")
@@ -1114,7 +1130,8 @@ def tech_grades(plain):
         pos = max(pos, st)
         if "등급" not in sn or re.search(r"신용등급|(?<!기술)신용평가(?!정보)|한국기업평가|단기금융|회사채|기업어음|100분의|상위\s*\d|이상일\s*것|이상이어야|이상인\s*(?:기업|경우)|기준으로\s*한다", sn):
             continue
-        if not re.search(r"전문\s*평가|기술\s*평가|평가\s*기관|기술성\s*평가|재\s*평가|평가\s*결과|평가\s*등급|으로부터|로부터|" + AG_RE.pattern, sn):
+        if not re.search(r"전문\s*평가|기술\s*평가|평가\s*기관|기술성\s*평가|재\s*평가|평가\s*결과|평가\s*등급|으로부터|로부터|"
+                         r"기반이\s*된\s*(?:AA|A|BBB)\s*등급의\s*평가\s*의견|" + AG_RE.pattern, sn):
             continue
         if re.search(r"우선\s*심사|평가기관\s*Pool|전문평가기관\s*확대|제도\s*개선", sn):
             continue                                   # 거래소 제도 설명 문장
@@ -1130,7 +1147,8 @@ def tech_grades(plain):
         if len(gr) == 1 and both:
             gr = gr * 2
         if len(gr) == 1:
-            if re.search(r"통보|득하|득을|취득|획득|받았|받은\s*바|받아|수령|부여", sg) and not re.search(r"최초|1차", sn):
+            # '당사의 예비심사신청 기반이 된 A등급의 평가의견에서 …'(소재·부품 1개 기관 특례, 나우로보틱스)도 회사 자신의 결과
+            if re.search(r"통보|득하|득을|취득|획득|받았|받은\s*바|받아|수령|부여|기반이\s*된\s*(?:AA|A|BBB)\s*등급의\s*평가\s*의견", sg) and not re.search(r"최초|1차", sn):
                 a1 = AG_RE.findall(sn) or AG_RE.findall(f[max(0, st - 120): st])
                 singles.append((gr[0], a1[0] if len(set(map(_ag_key, a1))) == 1 else None, sn.strip()[:300]))
             continue
