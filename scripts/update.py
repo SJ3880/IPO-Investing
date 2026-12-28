@@ -1430,6 +1430,7 @@ def doc_with_fallback(dt, f, corp, listed, allow=True):
 ALT_VER = 1   # '원문 없음'으로 실패한 회사: 대체 문서(이전 투자설명서·증권신고서) 찾기 버그를 고친 뒤 한 번 바로 다시 읽기
 
 
+TECH_TRY = 1  # 기술평가 특례인데 등급을 못 읽은 회사만: tech_grades 규칙을 고칠 때 올리면 그 회사들만 한 번 더 읽음(1: 예비심사 기반 A등급 문장)
 FIX_VER = 2   # 비교회사·상장일 유통물량을 못 읽은 문서만 한 번 더 읽기(1: 공모가 장 표 400개까지 + 유통물량 본문 문장, 2: 비교회사 보조 탐색)
 
 
@@ -1464,7 +1465,8 @@ def dart_detail(dt, code, name, listed, det, ai_budget, heavy=True, spac=False, 
     need_doc = heavy and (retry or reparse)
     if need_doc and alt_retry:
         det["altVer"] = ALT_VER
-    if (mins() < LIGHT_UNTIL_MIN and not need_doc and tech and not spac and det.get("rcpNo") and det.get("techVer") != 10):
+    if (mins() < LIGHT_UNTIL_MIN and not need_doc and tech and not spac and det.get("rcpNo")
+            and (det.get("techVer") != 10 or (not det.get("techGrades") and det.get("techTry", 0) < TECH_TRY))):
         try:                                       # 기술평가 등급만 새로 읽기(신고서 전체를 다시 분석하지 않음)
             xml, g = doc_with_fallback(dt, {"rcept_no": det["rcpNo"]}, corp, listed, allow=not spac)
             if g.get("report_nm"):                 # 원래 문서에 원문이 없어 다른 신고서를 읽음 → 그 문서로 바꿔 둠
@@ -1472,6 +1474,7 @@ def dart_detail(dt, code, name, listed, det, ai_budget, heavy=True, spac=False, 
             plain = dartlib.strip_tags(re.sub(r"</(P|TD|TE|TH|TU|TR|TITLE)>", "\n", xml, flags=re.I))
             det["techGrades"] = dartlib.tech_grades(plain) or None
             det["techVer"] = 10
+            det["techTry"] = TECH_TRY
         except Exception as e:
             log(f"  - {name} 기술평가 등급 실패: {e}")
     if need_doc:
@@ -2001,7 +2004,7 @@ def main():
             except Exception:
                 continue
             rc = det.get("rcpNo") or (recent_off.get(pipelib.norm(it["name"])) or {}).get("rcpNo")   # 막 상장: 공모 때 신고서
-            if det.get("techVer") == 10 or not rc:
+            if (det.get("techVer") == 10 and (det.get("techGrades") or det.get("techTry", 0) >= TECH_TRY)) or not rc:
                 continue
             if not has_tech_eval(resolve_track(it, det.get("track"), det.get("trackEvidence") or "")[0]):
                 continue
@@ -2017,6 +2020,7 @@ def main():
                 if not det["techGrades"] and len(dartlib.TECH_MISS) < 120:
                     dartlib.TECH_MISS.append({"name": it["name"], "listed": it.get("listed"), "snips": dartlib.tech_snips(plain)})
                 det["techVer"] = 10
+                det["techTry"] = TECH_TRY
                 p.write_text(json.dumps(det, ensure_ascii=False), "utf-8")
                 n_tg += 1
             except Exception as e:
