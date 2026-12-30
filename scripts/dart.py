@@ -1482,18 +1482,37 @@ def strip_tags(s):
 
 
 def business_text_raw(xml_text, limit=18000):
-    """'II. 사업의 내용' 제목부터 다음 장(III.) 전까지"""
-    m = re.search(r"<TITLE[^>]*>[^<]*사업의\s*내용[^<]*</TITLE>", xml_text, re.I)
-    if not m:
-        m = re.search(r"<TITLE[^>]*>[^<]*사업의\s*개요[^<]*</TITLE>", xml_text, re.I)
-    if not m:
-        return ""
-    rest = xml_text[m.end(): m.end() + 400000]
-    nxt = re.search(r"<TITLE[^>]*>\s*(III|Ⅲ|3)\s*\.", rest, re.I)
-    if nxt:
-        rest = rest[: nxt.start()]
-    txt = clean(strip_tags(rest))
-    return txt[:limit] if len(txt) > 300 else ""
+    """'II. 사업의 내용' 제목부터 다음 장(III.) 전까지.
+       스팩 존속합병 증권신고서(합병)는 스팩 자신의 '사업의 내용'(합병이 유일한 사업목적…)이 먼저 나오고
+       피합병회사(실제 사업 회사)의 '사업의 내용'이 뒤에 나옴 → 스팩 상투문구인 장은 건너뛰고 다음 장을 씀
+       (밸로프·원텍·카이노스메드 등 존속합병 회사의 사업 요약·주요제품이 스팩 설명으로 나오던 문제)"""
+    ms = list(re.finditer(r"<TITLE[^>]*>[^<]*사업의\s*내용[^<]*</TITLE>", xml_text, re.I))
+    if not ms:
+        ms = list(re.finditer(r"<TITLE[^>]*>[^<]*사업의\s*개요[^<]*</TITLE>", xml_text, re.I))
+    else:                           # 피합병회사 쪽은 '사업의 개요' 제목만 있을 수 있음 → 첫 '사업의 내용' 뒤의 것도 후보
+        ms += [m for m in re.finditer(r"<TITLE[^>]*>[^<]*사업의\s*개요[^<]*</TITLE>", xml_text, re.I) if m.start() > ms[0].start()]
+        ms.sort(key=lambda m: m.start())
+    first = ""
+    for m in ms[:12]:
+        rest = xml_text[m.end(): m.end() + 400000]
+        nxt = re.search(r"<TITLE[^>]*>\s*(III|Ⅲ|3)\s*\.", rest, re.I)
+        if nxt:
+            rest = rest[: nxt.start()]
+        txt = clean(strip_tags(rest))
+        if len(txt) <= 300:
+            continue
+        if not is_spac_boiler(txt):
+            return txt[:limit]
+        first = first or txt[:limit]
+    return first                    # 스팩 자체 공모(신고서에 스팩 설명뿐)는 그대로
+
+
+SPAC_BOILER = re.compile(r"합병(하는\s*것)?을\s*유일한\s*(사업\s*)?목적|기업인수목적회사로서|유일한\s*사업목적으로\s*하")
+
+
+def is_spac_boiler(text):
+    """'…상장한 후 다른 회사와 합병하는 것을 유일한 사업목적으로…' — 스팩 자신의 사업 설명인지(앞부분만 봄)"""
+    return bool(SPAC_BOILER.search((text or "")[:1500]))
 
 
 # ------------------------------------------------------------------ AI 요약 (선택)

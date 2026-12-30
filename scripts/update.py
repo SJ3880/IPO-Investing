@@ -1431,6 +1431,7 @@ ALT_VER = 1   # '원문 없음'으로 실패한 회사: 대체 문서(이전 투
 
 
 TECH_TRY = 1  # 기술평가 특례인데 등급을 못 읽은 회사만: tech_grades 규칙을 고칠 때 올리면 그 회사들만 한 번 더 읽음(1: 예비심사 기반 A등급 문장)
+BIZ_VER = 1   # 스팩 존속합병 회사의 '사업의 내용'이 스팩 상투문구일 때만 한 번 다시 읽기(1: 피합병회사 장 찾기)
 FIX_VER = 2   # 비교회사·상장일 유통물량을 못 읽은 문서만 한 번 더 읽기(1: 공모가 장 표 400개까지 + 유통물량 본문 문장, 2: 비교회사 보조 탐색)
 
 
@@ -1477,6 +1478,20 @@ def dart_detail(dt, code, name, listed, det, ai_budget, heavy=True, spac=False, 
             det["techTry"] = TECH_TRY
         except Exception as e:
             log(f"  - {name} 기술평가 등급 실패: {e}")
+    if (mins() < LIGHT_UNTIL_MIN and not need_doc and spac and det.get("rcpNo") and det.get("bizVer", 0) < BIZ_VER
+            and dartlib.is_spac_boiler(det.get("_bizText"))):
+        # 스팩 존속합병: 저장된 '사업의 내용'이 스팩 자신의 상투문구 → 피합병회사의 사업의 내용으로 다시 읽기(문서 전체 재분석 없음)
+        try:
+            xml = dt.document_text(det["rcpNo"])
+            biz_new = dartlib.business_text_raw(xml)
+            det["bizVer"] = BIZ_VER
+            if biz_new and not dartlib.is_spac_boiler(biz_new):
+                det["_bizText"] = biz_new
+                for k in ("summary", "summaryAI", "summaryVer"):    # 스팩 설명으로 만든 요약은 버리고 새 본문으로 다시
+                    det.pop(k, None)
+                log(f"[점검] {name} 사업의 내용: 스팩 자신의 설명 → 피합병회사 본문으로 다시 읽음")
+        except Exception as e:
+            log(f"  - {name} 사업의 내용 다시 읽기 실패: {e}")
     if need_doc:
         det["dartTried"] = date.today().isoformat()
         try:
@@ -1619,6 +1634,20 @@ def upcoming_detail(dt, name, filed):
             "fundUse": est.get("fundUse"), "fundUseRaw": est.get("fundUseRaw"), "fundChk": est.get("fundChk"), "fundBase": est.get("amount"), "summary": excerpt(info["bizText"], 300) if info["bizText"] else None}
     cache.write_text(json.dumps({"rcpNo": f["rcept_no"], "ver": PARSE_VER, "techVer": 10, "data": data}, ensure_ascii=False), "utf-8")
     return data
+
+
+# KIND 상장법인목록의 '주요제품'이 스팩 존속합병 전 스팩의 설명 그대로인 회사(밸로프·원텍·카이노스메드 등 '기업인수합병',
+# 웨이버스·씨엔알리서치 '금융 지원 서비스') → 실제 사업 회사의 제품이 아니므로 비움(틀린 값보다 빈칸)
+SPAC_PRODUCT = re.compile(r"^\s*(기업\s*인수(\s*및)?\s*합병|기업\s*인수|기업\s*인수\s*목적(회사)?|금융\s*지원\s*서비스(업)?|SPAC)\s*(\(SPAC\))?\s*$", re.I)
+
+
+def clean_product(v, name=""):
+    if v is None or (isinstance(v, float) and pd.isna(v)):
+        return None
+    v = str(v).strip()
+    if not v or (SPAC_PRODUCT.match(v) and not is_spac(name)):
+        return None
+    return v
 
 
 def excerpt(text, n=500):
@@ -1843,7 +1872,7 @@ def main():
         items.append({
             "code": code, "name": name, "market": row["market"], "listType": row.get("listType"),
             "sector": sector,
-            "product": None if pd.isna(row["product"]) else str(row["product"]),
+            "product": clean_product(row["product"], name),
             "listed": listed.isoformat(), "days": (today - listed).days, "tradingDays": len(bars),
             "offer": offer, "offerAdj": round(offer_adj) if offer_adj and adj != 1 else None, "adj": round(adj, 4),
             "open": (m38 or {}).get("open") or round(bars[0][1] / adj),
