@@ -177,6 +177,15 @@ def main():
                 if k in fresh:
                     det[k] = fresh[k]
             runlog["changed"].append({"name": name, "code": code, "listed": it["listed"], "diffs": diffs})
+        # 기술평가: 등급은 같은데 평가기관·근거 문장만 더 낫게 읽힌 경우(표 칸에서 끊긴 '농 | 업기술실용화재단' 등)
+        # → 기관 수가 줄지 않을 때만 새 값으로 바꿈(새로 읽은 게 더 나쁘면 기존 값 유지)
+        tg_n, tg_o = fresh.get("techGrades"), det.get("techGrades")
+        if (not diffs and isinstance(tg_n, dict) and isinstance(tg_o, dict) and tg_n.get("grades") == tg_o.get("grades")
+                and tg_n != tg_o and len(tg_n.get("agencies") or []) >= len(tg_o.get("agencies") or [])):
+            if (tg_n.get("agencies") or []) != (tg_o.get("agencies") or []):
+                runlog["changed"].append({"name": name, "code": code, "listed": it["listed"],
+                                          "diffs": [{"what": "기술평가 기관", "old": tg_o.get("agencies"), "new": tg_n.get("agencies")}]})
+            det["techGrades"] = tg_n
         if fresh.get("demandDoc"):                # 수요예측 결과(경쟁률 계산 방식 compSrc 포함)는 값이 같아도 새로 읽은 것으로 갱신
             det["demandDoc"] = fresh["demandDoc"]
         det["auditAt"] = date.today().isoformat()

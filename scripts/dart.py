@@ -1114,6 +1114,32 @@ def _ag_key(a):
     return a.replace("NICE", "나이스").replace("에스씨아이", "SCI").replace("디엔비", "디앤비").replace("데이타", "데이터")
 
 
+def _ag_find(txt):
+    """기관 이름 찾기: 표 칸 줄바꿈으로 '농 | 업기술실용화재단'·'(한 | 국보건산업진흥원'처럼 끊긴 이름도 찾도록 공백·'|'를 빼고 찾음"""
+    return AG_RE.findall(re.sub(r"[\s|]+", "", txt or ""))
+
+
+_CONT_RE = re.compile(r"^(?:으\s*로\s*부터|로\s*부터|으로|및|와|과|을|를|에서|에게|의|에|이|가|은|는|\)|,|·|ㆍ|각각)")
+
+
+def _ext_back(sents, k, lim=300):
+    """근거 문장이 표 칸 경계(' | ')에서 잘려 '으로부터 A, A 등급…'·'국보건산업진흥원, …'처럼 중간부터 시작하면
+       앞 조각을 붙여 문장 처음부터 보여줌(앞 조각이 '…다.'로 끝나면 거기서 멈춤)"""
+    s = sents[k].strip()
+    j = k
+    while j > 0 and len(s) < lim:
+        prev = sents[j - 1].strip()
+        if not prev or re.search(r"(?:다|\.)$", prev) or len(prev) > 200:
+            break
+        tail, head = re.sub(r"\s+", "", prev)[-12:], re.sub(r"\s+", "", s)[:16]
+        cross = any(m.start() < len(tail) < m.end() for m in AG_RE.finditer(tail + head))
+        if not (_CONT_RE.match(s) or cross):
+            break
+        s = (prev + s) if cross else (prev + " " + s)
+        j -= 1
+    return s
+
+
 def tech_grades(plain):
     """기술평가 특례: 전문평가기관 2곳과 등급.
        → {"grades": ["A","BBB"], "agencies": ["이크레더블","나이스디앤비"], "paired": 기관별로 짝지어진 근거가 있으면 True, "ev": 근거 문장}
@@ -1149,25 +1175,27 @@ def tech_grades(plain):
         if len(gr) == 1:
             # '당사의 예비심사신청 기반이 된 A등급의 평가의견에서 …'(소재·부품 1개 기관 특례, 나우로보틱스)도 회사 자신의 결과
             if re.search(r"통보|득하|득을|취득|획득|받았|받은\s*바|받아|수령|부여|기반이\s*된\s*(?:AA|A|BBB)\s*등급의\s*평가\s*의견", sg) and not re.search(r"최초|1차", sn):
-                a1 = AG_RE.findall(sn) or AG_RE.findall(f[max(0, st - 120): st])
-                singles.append((gr[0], a1[0] if len(set(map(_ag_key, a1))) == 1 else None, sn.strip()[:300]))
+                sn_ev = _ext_back(sents, k)
+                a1 = _ag_find(sn_ev) or _ag_find(f[max(0, st - 120): st])
+                singles.append((gr[0], a1[0] if len(set(map(_ag_key, a1))) == 1 else None, sn_ev[:300]))
             continue
         gr_all = gr
         gr = gr[:2]
         # 기관: 같은 문장 → 없으면 바로 앞 400자 안의 '2개 기관(X, Y)'
+        sn_ev = _ext_back(sents, k)
         ags = []
-        for a in AG_RE.findall(sn):
+        for a in _ag_find(sn_ev):
             if _ag_key(a) not in {_ag_key(x) for x in ags}:
                 ags.append(a)
         if len(ags) < 2:
             back = f[max(0, st - 500): st]
-            for a in AG_RE.findall(back):
+            for a in _ag_find(back):
                 if _ag_key(a) not in {_ag_key(x) for x in ags}:
                     ags.append(a)
         ags = ags[:2]
         explicit = re.search(r"각각", sn) or re.search("(?:" + AG_RE.pattern + r")\s*\(\s*(?:AA|A|BBB|BB)\s*등급", sn)
         paired = bool(len(ags) == 2 and (gr[0] == gr[1] or explicit))
-        cand = {"grades": gr, "agencies": ags, "paired": paired, "ev": sn.strip()[:300]}
+        cand = {"grades": gr, "agencies": ags, "paired": paired, "ev": sn_ev[:300]}
         if re.search(r"최초|1차|재평가\s*전", sn):           # 처음 평가에서 떨어지고 다시 받은 경우 → 뒤쪽 문장 우선
             # 같은 문장 뒤쪽이나 바로 다음 문장들에 '재평가/2차/이후 … A, A등급'이 있으면 그것이 최종 등급
             tail = re.split(r"최초|1차|재평가\s*전", sg, maxsplit=1)[-1]

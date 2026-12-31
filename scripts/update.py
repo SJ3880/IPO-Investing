@@ -830,6 +830,7 @@ def clean_tech_ev(tg):
         return tg
     ev = re.sub(r"\s*&cr;?\s*", " ", str(tg["ev"]))
     ev = re.sub(r"\s+", " ", ev).strip(" |.")
+    ev = re.sub(r"(?<=[가-힣)])\s+(으로부터|로부터)", r"\1", re.sub(r"으\s+로\s*부터", "으로부터", ev))   # 표 칸 줄바꿈으로 띄어진 '(주) 으 로부터'
     for _ in range(3):
         m = (re.match(r"^\[[^\]]{0,80}\]\s*", ev) or re.match(r"^\(?[가-하0-9]{1,2}[.)]\s*(?=(?:당\s?사|동사|㈜|주식회사))", ev)
              or re.match(r"^\(?[가-하0-9]{1,2}[.)]\s*[^.|]{0,80}?(?:위험|관련|요건)\s*(?=(?:당\s?사|동사|㈜|주식회사))", ev))
