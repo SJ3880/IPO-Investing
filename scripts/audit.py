@@ -8,6 +8,7 @@
   · 어디까지 봤는지는 data/debug/audit_state.json (다 돌면 처음부터 다시)
 """
 import json
+import re
 import sys
 import time
 from datetime import date, datetime
@@ -50,6 +51,15 @@ CMP = {   # 비교해서 기록할 값: 이름 → 꺼내는 방법
 }
 
 
+
+TG_FIX = "2026-12-31"      # 기술평가 근거 문장 잘림 수정(dart._ext_back) 날짜
+_KEY_RE = re.compile(r"(crtfc_key|api_key|key|token)=[^&\s'\")]+", re.I)
+
+
+def _redact(e):
+    """오류 문장에 들어간 API 키(crtfc_key=...)를 가림 — audit_log.json 은 공개 저장소에 올라가므로."""
+    return _KEY_RE.sub(r"\1=***", str(e))
+
 def same(a, b):
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
         return abs(a - b) <= max(1e-6, abs(b) * 0.005)
@@ -84,7 +94,17 @@ def main():
         except Exception:
             return ""
     aat = {x["code"]: _audit_at(x) for x in items}
-    order = sorted(range(len(items)), key=lambda i: (aat[items[i]["code"]], i))
+    # 기술평가 근거 문장이 잘려 보이는 회사('으로부터 A, A…'·'래와 같이…'·'회사위험 가. …', 등급 2개인데 기관 1개)는
+    # 기술평가 파서를 고친 날(TG_FIX) 전에 대조한 것이면 차례를 기다리지 않고 먼저 다시 읽음
+    def _tg_bad(x):
+        tg = x.get("techGrades")
+        if not isinstance(tg, dict) or not tg.get("grades"):
+            return False
+        ev = str(tg.get("ev") or "")
+        return bool(re.match(r"^(?:으\s*로\s*부터|로\s*부터|래와\s|술성장|(?:사업|회사|기타)\s*위험)", ev)
+                    or (len(tg["grades"]) >= 2 and len(tg.get("agencies") or []) == 1))
+    pri = {x["code"]: 0 if (_tg_bad(x) and aat[x["code"]] < TG_FIX) else 1 for x in items}
+    order = sorted(range(len(items)), key=lambda i: (pri[items[i]["code"]], aat[items[i]["code"]], i))
     batch = [items[i] for i in order[:PER_RUN]]
     if batch and all(aat[x["code"]] for x in batch) and not any(not v for v in aat.values()):
         if min(aat.values()) >= st.get("roundStart", ""):
@@ -102,9 +122,9 @@ def main():
     try:
         dt.corp_code("000000")
     except Exception as e:
-        runlog["errors"].append({"name": "(전체)", "err": f"DART 연결 실패로 오늘 대조 건너뜀: {str(e)[:150]}"})
+        runlog["errors"].append({"name": "(전체)", "err": f"DART 연결 실패로 오늘 대조 건너뜀: {_redact(e)[:150]}"})
         LOGF.write_text(json.dumps(([runlog] + old_log)[:30], ensure_ascii=False, indent=1, default=str), "utf-8")
-        U.log(f"[원문 대조] DART 연결 실패 → 오늘은 건너뜀(확인 표시 안 함): {e}")
+        U.log(f"[원문 대조] DART 연결 실패 → 오늘은 건너뜀(확인 표시 안 함): {_redact(e)}")
         return
     t0 = time.time()
     done = 0
@@ -127,7 +147,7 @@ def main():
             U.dart_detail(dt, code, name, date.fromisoformat(it["listed"]), fresh, 0, heavy=True, light=False,
                           tech=U.has_tech_eval(it.get("track")))
         except Exception as e:
-            runlog["errors"].append({"name": name, "err": str(e)[:200]})
+            runlog["errors"].append({"name": name, "err": _redact(e)[:200]})
             done += 1
             failed.append((p, det))
             streak += 1

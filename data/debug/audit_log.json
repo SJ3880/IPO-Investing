@@ -11,7 +11,7 @@
   "errors": [
    {
     "name": "(전체)",
-    "err": "DART 연결 실패로 오늘 대조 건너뜀: HTTPSConnectionPool(host='opendart.fss.or.kr', port=443): Max retries exceeded with url: /api/corpCode.xml?crtfc_key=a3f7d0578cc78f8c331490842fc4b6d4e"
+    "err": "DART 연결 실패로 오늘 대조 건너뜀: HTTPSConnectionPool(host='opendart.fss.or.kr', port=443): Max retries exceeded with url: /api/corpCode.xml?crtfc_key=***"
    }
   ]
  },
